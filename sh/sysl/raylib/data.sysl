@@ -1,0 +1,161 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.cstring
+import sysl.buf.{Buf, buf}
+import sysl.slices.as_ptr
+
+// raylib's data utilities — compression, Base64, the checksums — and the rest of `rcore` that deals
+// in files: dropped files, automation recordings, and the hooks that replace raylib's file access.
+//
+// **raylib's general file and path helpers (`FileExists`, `LoadFileText`, `GetFileName`,
+// `LoadDirectoryFiles`…) are not bound here**: `sysl.fs` and `sysl.path` do each of them with
+// errors a program can read, where raylib answers a pointer into a static buffer or a bare `false`.
+
+// The bytes of a raylib allocation of `size`, copied out, the allocation freed. Empty for null.
+private take_bytes(p: *u8, size: i32) -> Buf[u8]
+    var out: Buf[u8] = buf()
+    if p == null then return out
+    for b in p[0..<size] do out.push(b)
+    c.MemFree(p)
+    out
+
+// A pointer to the bytes, or to a one-byte stand-in for an empty slice: raylib's encoders read
+// their input without checking its length first.
+private bytes_ptr(data: []const u8, zero: *u8) -> *u8 = if data.len == 0 then zero else as_ptr(data)
+
+// ## Compression — DEFLATE (raw, without a zlib or gzip header)
+
+compress_data(data: []const u8) -> Option[Buf[u8]]
+    var zero = 0u8
+    var size = 0i32
+    val p = c.CompressData(bytes_ptr(data, &zero), i32(data.len), &size)
+    if p == null then None else Some(take_bytes(p, size))
+
+// raylib's inflater reports a stream it cannot read by answering nothing, so a bad stream comes back
+// empty, as an empty one does; `None` only where raylib could not allocate.
+decompress_data(data: []const u8) -> Option[Buf[u8]]
+    var zero = 0u8
+    var size = 0i32
+    val p = c.DecompressData(bytes_ptr(data, &zero), i32(data.len), &size)
+    if p == null then None else Some(take_bytes(p, size))
+
+// ## Base64 — RFC 4648's standard alphabet, with padding
+
+encode_base64(data: []const u8) -> string
+    var zero = 0u8
+    var size = 0i32
+    val p = c.EncodeDataBase64(bytes_ptr(data, &zero), i32(data.len), &size)
+    if p == null then return ""
+    val s = text_of(p)
+    c.MemFree(p)
+    s
+
+// `None` where raylib could not decode `text`.
+decode_base64(text: string) -> Option[Buf[u8]]
+    val t = cstring(text)
+    var size = 0i32
+    val p = c.DecodeDataBase64(t.ptr, &size)
+    if p == null then None else Some(take_bytes(p, size))
+
+// ## Checksums
+
+// CRC-32 (IEEE 802.3, the one zlib and PNG use).
+crc32(data: []const u8) -> u32
+    var zero = 0u8
+    c.ComputeCRC32(bytes_ptr(data, &zero), i32(data.len))
+
+// The digests as raylib computes them: `u32` words, each word's bytes in the digest's own order.
+// raylib answers a pointer into a static buffer; these copy it out at once.
+md5(data: []const u8) -> [4]u32
+    var zero = 0u8
+    val p = c.ComputeMD5(bytes_ptr(data, &zero), i32(data.len))
+    [p[0], p[1], p[2], p[3]]
+
+sha1(data: []const u8) -> [5]u32
+    var zero = 0u8
+    val p = c.ComputeSHA1(bytes_ptr(data, &zero), i32(data.len))
+    [p[0], p[1], p[2], p[3], p[4]]
+
+sha256(data: []const u8) -> [8]u32
+    var zero = 0u8
+    val p = c.ComputeSHA256(bytes_ptr(data, &zero), i32(data.len))
+    [p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]]
+
+// `data` as a C header holding it in an array named after the file.
+export_data_as_code(data: []const u8, file: string) -> bool
+    var zero = 0u8
+    val f = cstring(file)
+    c.ExportDataAsCode(bytes_ptr(data, &zero), i32(data.len), f.ptr)
+
+// ## Dropped files
+
+// Whether files were dropped on the window this frame.
+is_file_dropped() -> bool = c.IsFileDropped()
+
+// The paths of the files dropped this frame; raylib's list is freed as they are copied.
+dropped_files() -> Buf[string]
+    var out: Buf[string] = buf()
+    val list = c.LoadDroppedFiles()
+    for i in 0..<list.count do out.push(text_of(list.paths[i]))
+    c.UnloadDroppedFiles(list)
+    out
+
+// ## Automation — recording input events and playing them back
+
+// A recording of input events. raylib appends to the one `set_automation_event_list` made current
+// while `start_automation_event_recording` runs.
+struct AutomationEventList
+    raw: c.AutomationEventList
+
+impl Drop for AutomationEventList
+    drop(self) = c.UnloadAutomationEventList(self.raw)
+
+// An empty list with raylib's capacity (16384 events).
+new_automation_event_list() -> &AutomationEventList = AutomationEventList(c.LoadAutomationEventList(null))
+
+// A list saved by `export`; `None` where the file is missing or holds no events, which raylib
+// answers alike, with an empty list.
+load_automation_event_list(file: string) -> Option[&AutomationEventList]
+    val f = cstring(file)
+    val l = AutomationEventList(c.LoadAutomationEventList(f.ptr))
+    if l.raw.count == 0 then None else Some(l)
+
+impl AutomationEventList
+    len(&self) -> u32 = self.raw.count
+    capacity(&self) -> u32 = self.raw.capacity
+
+    // The `i`th event; `None` past the end.
+    get(&self, i: u32) -> Option[AutomationEvent] = if i >= self.raw.count then None else Some(self.raw.events[i])
+
+    // Saved as text (`.txt`) or binary (`.rae`), by the extension.
+    export(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportAutomationEventList(self.raw, f.ptr)
+
+    // Make this the list recording appends to. raylib holds its address, so keep the list alive
+    // while recording.
+    set_current(&self) = c.SetAutomationEventList(&self.raw)
+
+// The frame recorded events are numbered from.
+set_automation_event_base_frame(frame: i32) = c.SetAutomationEventBaseFrame(frame)
+start_automation_event_recording() = c.StartAutomationEventRecording()
+stop_automation_event_recording() = c.StopAutomationEventRecording()
+
+// Replay one recorded event as though it had happened now.
+play_automation_event(event: AutomationEvent) = c.PlayAutomationEvent(event)
+
+// ## Replacing raylib's file access
+//
+// Each hook is a named function with C's signature, since raylib passes it no context. What a load
+// hook answers is freed by raylib with `MemFree`, so it must come from `c.MemAlloc`.
+
+type LoadFileDataCallback = c.LoadFileDataCallback
+type SaveFileDataCallback = c.SaveFileDataCallback
+type LoadFileTextCallback = c.LoadFileTextCallback
+type SaveFileTextCallback = c.SaveFileTextCallback
+
+set_load_file_data_callback(f: LoadFileDataCallback) = c.SetLoadFileDataCallback(f)
+set_save_file_data_callback(f: SaveFileDataCallback) = c.SetSaveFileDataCallback(f)
+set_load_file_text_callback(f: LoadFileTextCallback) = c.SetLoadFileTextCallback(f)
+set_save_file_text_callback(f: SaveFileTextCallback) = c.SetSaveFileTextCallback(f)

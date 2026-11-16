@@ -1,0 +1,103 @@
+module sh.sysl.raylib
+@tests
+
+import sysl.fs.{make_temp_dir, remove_dir_all}
+import sysl.buf.{Buf, buf}
+import sysl.text.from_utf8_unchecked
+
+// Compression, Base64, checksums, automation lists, codepoints and the log hook.
+//
+// **The oracles are the standards, not raylib**: RFC 4648 §10's Base64 vectors, RFC 1321's MD5 of
+// "abc", FIPS 180's SHA-1 and SHA-256 of "abc", and CRC-32's published check value over
+// "123456789".
+
+private bytes_of(s: string) -> []const u8 = s.bytes
+
+@test
+base64_matches_rfc_4648()
+    assert_eq(encode_base64(bytes_of("")), "", "empty")
+    assert_eq(encode_base64(bytes_of("f")), "Zg==", "f")
+    assert_eq(encode_base64(bytes_of("fo")), "Zm8=", "fo")
+    assert_eq(encode_base64(bytes_of("foo")), "Zm9v", "foo")
+    assert_eq(encode_base64(bytes_of("foob")), "Zm9vYg==", "foob")
+    assert_eq(encode_base64(bytes_of("fooba")), "Zm9vYmE=", "fooba")
+    assert_eq(encode_base64(bytes_of("foobar")), "Zm9vYmFy", "foobar")
+    assert_eq(decode_base64("Zm9vYmFy").unwrap().view(), bytes_of("foobar"), "decoded")
+    assert_eq(decode_base64("Zm9vYg==").unwrap().view(), bytes_of("foob"), "decoded with padding")
+
+@test
+checksums_match_their_standards()
+    assert_eq(crc32(bytes_of("123456789")), 0xCBF43926u32, "CRC-32 check value")
+    assert_eq(crc32(bytes_of("")), 0u32, "CRC-32 of nothing")
+    assert_eq(md5(bytes_of("abc")), [0x98500190u32, 0xb04fd23c, 0x7d3f96d6, 0x727fe128], "MD5 900150983cd24fb0d6963f7d28e17f72")
+    assert_eq(sha1(bytes_of("abc")), [0xa9993e36u32, 0x4706816a, 0xba3e2571, 0x7850c26c, 0x9cd0d89d], "SHA-1")
+    assert_eq(sha256(bytes_of("abc")), [0xba7816bfu32, 0x8f01cfea, 0x414140de, 0x5dae2223, 0xb00361a3, 0x96177a9c, 0xb410ff61, 0xf20015ad], "SHA-256")
+
+@test
+compression_round_trips()
+    var text = ""
+    for i in 0..<50 do text = s"${text}raylib $i "
+    val packed = compress_data(bytes_of(text)).unwrap()
+    assert(packed.len() < text.len, "repeating text gets smaller")
+    assert_eq(decompress_data(packed.view()).unwrap().view(), bytes_of(text), "and comes back whole")
+    assert_eq(decompress_data(compress_data(bytes_of("")).unwrap().view()).unwrap().len(), 0usize, "nothing round trips")
+    assert_eq(decompress_data([0xffu8, 0xff, 0xff, 0xff]).unwrap().len(), 0usize, "raylib answers a bad stream as empty")
+
+@test
+data_as_code()
+    val dir = make_temp_dir("raylib-data").unwrap()
+    assert(export_data_as_code(bytes_of("hi"), s"$dir/hi.h"), "written")
+    assert(!export_data_as_code(bytes_of("hi"), s"$dir/no/such/hi.h"), "an unwritable path")
+    remove_dir_all(dir).unwrap()
+
+@test
+automation_lists()
+    val list = new_automation_event_list()
+    assert_eq(list.len(), 0u32, "empty")
+    assert_eq(list.capacity(), 16384u32, "raylib's capacity")
+    assert(list.get(0).is_none(), "nothing at 0")
+    val dir = make_temp_dir("raylib-auto").unwrap()
+    assert(list.export(s"$dir/events.rae"), "exported")
+    assert(load_automation_event_list(s"$dir/missing.rae").is_none(), "a missing file")
+    assert(load_automation_event_list(s"$dir/events.rae").is_none(), "a list with no events")
+    remove_dir_all(dir).unwrap()
+
+@test
+codepoints()
+    assert_eq(codepoint_count("héllo €"), 7, "seven codepoints in nine bytes")
+    val cps = load_codepoints("aé€")
+    assert_eq(cps.view(), [97i32, 0xe9, 0x20ac], "decoded")
+    assert_eq(load_utf8(cps.view()), "aé€", "encoded back")
+    assert_eq(load_utf8([]), "", "nothing")
+    assert_eq(codepoint_to_utf8(0x20ac), "€", "one codepoint")
+    assert_eq(codepoint_to_utf8(65), "A", "ASCII")
+    assert_eq(codepoint_next("€uro"), (0x20ac, 3), "the first codepoint and its width")
+    assert_eq(load_codepoints(from_utf8_unchecked([97u8, 0xff, 98])).view(), [97i32, 63, 98], "an invalid byte reads as '?'")
+
+@test
+the_log_reaches_a_closure()
+    var got: Buf[string] = buf()
+    on_log((level, text) -> got.push(s"${level}|$text"))
+    set_trace_log_level(LOG_ALL)
+    assert(load_image("/nonexistent/raylib-test.png").is_none(), "nothing loaded")
+    assert(got.len() > 0, "raylib said why")
+    assert(got[0].contains("/nonexistent/raylib-test.png"), "naming the file, formatted from its va_list")
+    assert(got[0].starts_with(s"${LOG_WARNING}|"), "as a warning")
+
+    // Below the level set, raylib says nothing.
+    val before = got.len()
+    set_trace_log_level(LOG_ERROR)
+    assert(load_image("/nonexistent/raylib-test.png").is_none(), "nothing loaded")
+    assert_eq(got.len(), before, "a warning under LOG_ERROR is not delivered")
+
+    // A program's own message goes the same way, and a `%` in it is text, not a format.
+    set_trace_log_level(LOG_ALL)
+    trace_log(LOG_ERROR, "100% done")
+    assert_eq(got[got.len() - 1], s"${LOG_ERROR}|100% done", "trace_log reaches the closure verbatim")
+    val logged = got.len()
+
+    default_log()
+    set_trace_log_level(LOG_INFO)
+    assert_eq(got.len(), logged, "nothing more")
+    assert(load_image("/nonexistent/raylib-test.png").is_none(), "nothing loaded")
+    assert_eq(got.len(), logged, "after default_log the closure hears nothing")

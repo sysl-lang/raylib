@@ -1,0 +1,306 @@
+// raymath as sysl: the vector, matrix and quaternion records carry operators and methods.
+//
+// **These members are written here, in `c`, because this is where the records are declared** — an
+// `impl` that adds members has to sit beside its type's own declaration, and an alias such as the
+// pleasant module's `Vector2` names this type rather than declaring one. So an application never
+// imports this module and still writes `a + b`, `v.length()` and `m.invert()` on the `Vector2`
+// and `Matrix` it got from `sh.sysl.raylib`.
+//
+// **The operators are written in sysl, and everything else calls raymath.** `+`, `-`, `*`, `/` and
+// unary `-` are one line of arithmetic each, inlined where they are used rather than paid for as a
+// call into C; the tests hold every one of them to raymath's own function for the same operation.
+// What raymath does with any care — a normalize that leaves a zero vector alone, an inverse, a
+// slerp — is raymath's, through `raymath.c`, so its edge cases are the library's and not a second
+// opinion of them.
+//
+// **`Quaternion` is `Vector4`, in raylib and here**: one type, so `*` on it is the componentwise
+// product raymath calls `Vector4Multiply`, and the quaternion product is `q.quat_multiply(r)`. The
+// componentwise operations — add, subtract, scale, length, normalize, lerp — are the same arithmetic
+// under either name, and raymath agrees.
+
+module sh.sysl.raylib.c
+
+// ## Equality — exact, field by field. `approx_eq` is raymath's tolerance comparison.
+
+impl Eq for Vector2
+    eq(self, o: Vector2) -> bool = self.x == o.x && self.y == o.y
+
+impl Eq for Vector3
+    eq(self, o: Vector3) -> bool = self.x == o.x && self.y == o.y && self.z == o.z
+
+impl Eq for Vector4
+    eq(self, o: Vector4) -> bool = self.x == o.x && self.y == o.y && self.z == o.z && self.w == o.w
+
+impl Eq for Matrix
+    eq(self, o: Matrix) -> bool = self.to_array() == o.to_array()
+
+impl Eq for Color
+    eq(self, o: Color) -> bool = self.r == o.r && self.g == o.g && self.b == o.b && self.a == o.a
+
+impl Eq for Rectangle
+    eq(self, o: Rectangle) -> bool = self.x == o.x && self.y == o.y && self.width == o.width && self.height == o.height
+
+// ## Vector2
+
+impl Add for Vector2
+    add(self, o: Vector2) -> Vector2 = Vector2(self.x + o.x, self.y + o.y)
+
+impl Sub for Vector2
+    sub(self, o: Vector2) -> Vector2 = Vector2(self.x - o.x, self.y - o.y)
+
+impl Mul for Vector2
+    mul(self, o: Vector2) -> Vector2 = Vector2(self.x * o.x, self.y * o.y)
+
+impl Mul[f32] for Vector2
+    mul(self, k: f32) -> Vector2 = Vector2(self.x * k, self.y * k)
+
+impl Mul[Vector2, Vector2] for f32
+    mul(self, v: Vector2) -> Vector2 = Vector2(v.x * self, v.y * self)
+
+impl Div for Vector2
+    div(self, o: Vector2) -> Vector2 = Vector2(self.x / o.x, self.y / o.y)
+
+impl Div[f32] for Vector2
+    div(self, k: f32) -> Vector2 = Vector2(self.x / k, self.y / k)
+
+impl Neg for Vector2
+    neg(self) -> Vector2 = Vector2(-self.x, -self.y)
+
+impl Vector2
+    add_value(self, k: f32) -> Vector2 = Vector2AddValue(self, k)
+    subtract_value(self, k: f32) -> Vector2 = Vector2SubtractValue(self, k)
+    length(self) -> f32 = Vector2Length(self)
+    length_sqr(self) -> f32 = Vector2LengthSqr(self)
+    dot(self, o: Vector2) -> f32 = Vector2DotProduct(self, o)
+
+    // The z of the 3D cross product: positive where `o` is counter-clockwise of `self`.
+    cross(self, o: Vector2) -> f32 = Vector2CrossProduct(self, o)
+
+    distance(self, o: Vector2) -> f32 = Vector2Distance(self, o)
+    distance_sqr(self, o: Vector2) -> f32 = Vector2DistanceSqr(self, o)
+
+    // The signed angle from `self` to `o`, in radians.
+    angle(self, o: Vector2) -> f32 = Vector2Angle(self, o)
+
+    // The angle of the line from `self` to `end`, in radians.
+    line_angle(self, end: Vector2) -> f32 = Vector2LineAngle(self, end)
+
+    scale(self, k: f32) -> Vector2 = Vector2Scale(self, k)
+
+    // A unit vector in the same direction; the zero vector stays zero.
+    normalize(self) -> Vector2 = Vector2Normalize(self)
+
+    transform(self, m: Matrix) -> Vector2 = Vector2Transform(self, m)
+    lerp(self, o: Vector2, t: f32) -> Vector2 = Vector2Lerp(self, o, t)
+    reflect(self, normal: Vector2) -> Vector2 = Vector2Reflect(self, normal)
+    min(self, o: Vector2) -> Vector2 = Vector2Min(self, o)
+    max(self, o: Vector2) -> Vector2 = Vector2Max(self, o)
+
+    // Rotated by `angle` radians, counter-clockwise.
+    rotate(self, angle: f32) -> Vector2 = Vector2Rotate(self, angle)
+
+    // A step of at most `max_distance` toward `target`, landing on it rather than passing it.
+    move_towards(self, target: Vector2, max_distance: f32) -> Vector2 = Vector2MoveTowards(self, target, max_distance)
+
+    // `1 / x`, `1 / y`.
+    invert(self) -> Vector2 = Vector2Invert(self)
+
+    clamp(self, lo: Vector2, hi: Vector2) -> Vector2 = Vector2Clamp(self, lo, hi)
+
+    // Scaled so its length lies between `lo` and `hi`.
+    clamp_value(self, lo: f32, hi: f32) -> Vector2 = Vector2ClampValue(self, lo, hi)
+
+    // Equal within raymath's tolerance, scaled to the components' size.
+    approx_eq(self, o: Vector2) -> bool = Vector2Equals(self, o) != 0
+
+    // Refracted through a surface of normal `n`, `r` being the ratio of the refractive indices.
+    refract(self, n: Vector2, r: f32) -> Vector2 = Vector2Refract(self, n, r)
+
+// ## Vector3
+
+impl Add for Vector3
+    add(self, o: Vector3) -> Vector3 = Vector3(self.x + o.x, self.y + o.y, self.z + o.z)
+
+impl Sub for Vector3
+    sub(self, o: Vector3) -> Vector3 = Vector3(self.x - o.x, self.y - o.y, self.z - o.z)
+
+impl Mul for Vector3
+    mul(self, o: Vector3) -> Vector3 = Vector3(self.x * o.x, self.y * o.y, self.z * o.z)
+
+impl Mul[f32] for Vector3
+    mul(self, k: f32) -> Vector3 = Vector3(self.x * k, self.y * k, self.z * k)
+
+impl Mul[Vector3, Vector3] for f32
+    mul(self, v: Vector3) -> Vector3 = Vector3(v.x * self, v.y * self, v.z * self)
+
+impl Div for Vector3
+    div(self, o: Vector3) -> Vector3 = Vector3(self.x / o.x, self.y / o.y, self.z / o.z)
+
+impl Div[f32] for Vector3
+    div(self, k: f32) -> Vector3 = Vector3(self.x / k, self.y / k, self.z / k)
+
+impl Neg for Vector3
+    neg(self) -> Vector3 = Vector3(-self.x, -self.y, -self.z)
+
+impl Vector3
+    add_value(self, k: f32) -> Vector3 = Vector3AddValue(self, k)
+    subtract_value(self, k: f32) -> Vector3 = Vector3SubtractValue(self, k)
+    scale(self, k: f32) -> Vector3 = Vector3Scale(self, k)
+    cross(self, o: Vector3) -> Vector3 = Vector3CrossProduct(self, o)
+
+    // Some vector perpendicular to this one.
+    perpendicular(self) -> Vector3 = Vector3Perpendicular(self)
+
+    length(self) -> f32 = Vector3Length(self)
+    length_sqr(self) -> f32 = Vector3LengthSqr(self)
+    dot(self, o: Vector3) -> f32 = Vector3DotProduct(self, o)
+    distance(self, o: Vector3) -> f32 = Vector3Distance(self, o)
+    distance_sqr(self, o: Vector3) -> f32 = Vector3DistanceSqr(self, o)
+
+    // The unsigned angle between the two, in radians.
+    angle(self, o: Vector3) -> f32 = Vector3Angle(self, o)
+
+    normalize(self) -> Vector3 = Vector3Normalize(self)
+
+    // The component of `self` along `o`, and the rest of it.
+    project(self, o: Vector3) -> Vector3 = Vector3Project(self, o)
+    reject(self, o: Vector3) -> Vector3 = Vector3Reject(self, o)
+
+    // Gram-Schmidt: `self` normalized, and `other` made a unit vector orthogonal to it, both in place.
+    ortho_normalize(*self, other: *Vector3) = Vector3OrthoNormalize(self, other)
+
+    transform(self, m: Matrix) -> Vector3 = Vector3Transform(self, m)
+    rotate_by_quaternion(self, q: Quaternion) -> Vector3 = Vector3RotateByQuaternion(self, q)
+    rotate_by_axis_angle(self, axis: Vector3, angle: f32) -> Vector3 = Vector3RotateByAxisAngle(self, axis, angle)
+    move_towards(self, target: Vector3, max_distance: f32) -> Vector3 = Vector3MoveTowards(self, target, max_distance)
+    lerp(self, o: Vector3, t: f32) -> Vector3 = Vector3Lerp(self, o, t)
+
+    // The cubic Hermite curve from `self` (leaving along `t1`) to `o` (arriving along `t2`), at `t`.
+    cubic_hermite(self, t1: Vector3, o: Vector3, t2: Vector3, t: f32) -> Vector3 = Vector3CubicHermite(self, t1, o, t2, t)
+
+    reflect(self, normal: Vector3) -> Vector3 = Vector3Reflect(self, normal)
+    min(self, o: Vector3) -> Vector3 = Vector3Min(self, o)
+    max(self, o: Vector3) -> Vector3 = Vector3Max(self, o)
+
+    // This point's barycentric coordinates in the triangle `a`, `b`, `c`.
+    barycenter(self, a: Vector3, b: Vector3, c: Vector3) -> Vector3 = Vector3Barycenter(self, a, b, c)
+
+    // A point in normalized device coordinates taken back into the world.
+    unproject(self, projection: Matrix, view: Matrix) -> Vector3 = Vector3Unproject(self, projection, view)
+
+    // The three components as an array, for a shader uniform.
+    to_array(self) -> [3]f32 = Vector3ToFloatV(self).v
+
+    invert(self) -> Vector3 = Vector3Invert(self)
+    clamp(self, lo: Vector3, hi: Vector3) -> Vector3 = Vector3Clamp(self, lo, hi)
+    clamp_value(self, lo: f32, hi: f32) -> Vector3 = Vector3ClampValue(self, lo, hi)
+    approx_eq(self, o: Vector3) -> bool = Vector3Equals(self, o) != 0
+    refract(self, n: Vector3, r: f32) -> Vector3 = Vector3Refract(self, n, r)
+
+// ## Vector4, and Quaternion with it
+
+impl Add for Vector4
+    add(self, o: Vector4) -> Vector4 = Vector4(self.x + o.x, self.y + o.y, self.z + o.z, self.w + o.w)
+
+impl Sub for Vector4
+    sub(self, o: Vector4) -> Vector4 = Vector4(self.x - o.x, self.y - o.y, self.z - o.z, self.w - o.w)
+
+impl Mul for Vector4
+    mul(self, o: Vector4) -> Vector4 = Vector4(self.x * o.x, self.y * o.y, self.z * o.z, self.w * o.w)
+
+impl Mul[f32] for Vector4
+    mul(self, k: f32) -> Vector4 = Vector4(self.x * k, self.y * k, self.z * k, self.w * k)
+
+impl Mul[Vector4, Vector4] for f32
+    mul(self, v: Vector4) -> Vector4 = Vector4(v.x * self, v.y * self, v.z * self, v.w * self)
+
+impl Div for Vector4
+    div(self, o: Vector4) -> Vector4 = Vector4(self.x / o.x, self.y / o.y, self.z / o.z, self.w / o.w)
+
+impl Div[f32] for Vector4
+    div(self, k: f32) -> Vector4 = Vector4(self.x / k, self.y / k, self.z / k, self.w / k)
+
+impl Neg for Vector4
+    neg(self) -> Vector4 = Vector4(-self.x, -self.y, -self.z, -self.w)
+
+impl Vector4
+    add_value(self, k: f32) -> Vector4 = Vector4AddValue(self, k)
+    subtract_value(self, k: f32) -> Vector4 = Vector4SubtractValue(self, k)
+    length(self) -> f32 = Vector4Length(self)
+    length_sqr(self) -> f32 = Vector4LengthSqr(self)
+    dot(self, o: Vector4) -> f32 = Vector4DotProduct(self, o)
+    distance(self, o: Vector4) -> f32 = Vector4Distance(self, o)
+    distance_sqr(self, o: Vector4) -> f32 = Vector4DistanceSqr(self, o)
+    scale(self, k: f32) -> Vector4 = Vector4Scale(self, k)
+    normalize(self) -> Vector4 = Vector4Normalize(self)
+    min(self, o: Vector4) -> Vector4 = Vector4Min(self, o)
+    max(self, o: Vector4) -> Vector4 = Vector4Max(self, o)
+    lerp(self, o: Vector4, t: f32) -> Vector4 = Vector4Lerp(self, o, t)
+    move_towards(self, target: Vector4, max_distance: f32) -> Vector4 = Vector4MoveTowards(self, target, max_distance)
+    invert(self) -> Vector4 = Vector4Invert(self)
+    approx_eq(self, o: Vector4) -> bool = Vector4Equals(self, o) != 0
+
+    // ### The quaternion operations
+
+    // The Hamilton product `self · o`.
+    quat_multiply(self, o: Quaternion) -> Quaternion = QuaternionMultiply(self, o)
+
+    // The inverse rotation.
+    quat_invert(self) -> Quaternion = QuaternionInvert(self)
+
+    // Normalized linear interpolation, and spherical.
+    nlerp(self, o: Quaternion, t: f32) -> Quaternion = QuaternionNlerp(self, o, t)
+    slerp(self, o: Quaternion, t: f32) -> Quaternion = QuaternionSlerp(self, o, t)
+
+    // The cubic Hermite spline between two orientations.
+    quat_cubic_hermite(self, out_tangent: Quaternion, o: Quaternion, in_tangent: Quaternion, t: f32) -> Quaternion =
+        QuaternionCubicHermiteSpline(self, out_tangent, o, in_tangent, t)
+
+    to_matrix(self) -> Matrix = QuaternionToMatrix(self)
+
+    // The rotation's axis and its angle in radians.
+    to_axis_angle(self) -> (Vector3, f32)
+        var axis = Vector3(0, 0, 0)
+        var angle = 0.0f32
+        QuaternionToAxisAngle(self, &axis, &angle)
+        (axis, angle)
+
+    // Pitch, yaw and roll in radians, as `x`, `y` and `z`.
+    to_euler(self) -> Vector3 = QuaternionToEuler(self)
+
+    quat_transform(self, m: Matrix) -> Quaternion = QuaternionTransform(self, m)
+
+    // The same rotation within raymath's tolerance — `q` and `-q` included, being one rotation.
+    quat_equals(self, o: Quaternion) -> bool = QuaternionEquals(self, o) != 0
+
+// ## Matrix
+
+impl Add for Matrix
+    add(self, o: Matrix) -> Matrix = MatrixAdd(self, o)
+
+impl Sub for Matrix
+    sub(self, o: Matrix) -> Matrix = MatrixSubtract(self, o)
+
+// raymath's `MatrixMultiply(a, b)`: the transform `a`, then `b`.
+impl Mul for Matrix
+    mul(self, o: Matrix) -> Matrix = MatrixMultiply(self, o)
+
+impl Mul[f32] for Matrix
+    mul(self, k: f32) -> Matrix = MatrixMultiplyValue(self, k)
+
+impl Matrix
+    determinant(self) -> f32 = MatrixDeterminant(self)
+    trace(self) -> f32 = MatrixTrace(self)
+    transpose(self) -> Matrix = MatrixTranspose(self)
+    invert(self) -> Matrix = MatrixInvert(self)
+
+    // The sixteen floats in OpenGL's column-major order, for a shader uniform.
+    to_array(self) -> [16]f32 = MatrixToFloatV(self).v
+
+    // The translation, rotation and scale this matrix composes.
+    decompose(self) -> (Vector3, Quaternion, Vector3)
+        var t = Vector3(0, 0, 0)
+        var r = Vector4(0, 0, 0, 1)
+        var s = Vector3(1, 1, 1)
+        MatrixDecompose(self, &t, &r, &s)
+        (t, r, s)

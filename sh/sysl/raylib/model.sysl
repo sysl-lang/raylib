@@ -1,0 +1,453 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.{cstring, from_utf8_lossy}
+import sysl.buf.{Buf, buf}
+import sysl.slices.as_ptr
+import sysl.raw.ptr_cast
+
+// 3D: drawing primitives, shaders, meshes, materials, models and their animations, and the 3D
+// collision tests.
+//
+// **raylib's ownership in `rmodels` is loose, and this layer tightens it.** `UnloadModel` frees a
+// model's meshes but leaves its materials' textures and shaders "because the user could be sharing
+// them", and `UnloadMaterial` frees them whoever else holds them. Here every GPU object has exactly
+// one owner that frees it:
+//
+// - a `Mesh` frees its own data — from the GPU if it was uploaded, from memory if not;
+// - a `Model` made from a mesh keeps the `&Mesh` alive and does not free it;
+// - a `Model` loaded from a file frees the meshes and the textures that came with the file;
+// - a texture or shader *set* on a material is the program's `&Texture` or `&Shader`, which the
+//   material keeps alive and never frees.
+
+// ## Shaders
+
+struct Shader
+    raw: c.Shader
+    private window: &Window
+
+impl Drop for Shader
+    drop(self) = c.UnloadShader(self.raw)
+
+impl Window
+    // A shader from a vertex and a fragment source file; `""` for either takes raylib's default.
+    load_shader(&self, vertex_file: string, fragment_file: string) -> Option[&Shader]
+        val v = cstring(vertex_file)
+        val f = cstring(fragment_file)
+        self.adopt_shader(c.LoadShader(if vertex_file.len == 0 then null else v.ptr, if fragment_file.len == 0 then null else f.ptr))
+
+    // The same from GLSL source text.
+    load_shader_from_memory(&self, vertex_code: string, fragment_code: string) -> Option[&Shader]
+        val v = cstring(vertex_code)
+        val f = cstring(fragment_code)
+        self.adopt_shader(c.LoadShaderFromMemory(if vertex_code.len == 0 then null else v.ptr, if fragment_code.len == 0 then null else f.ptr))
+
+    private adopt_shader(&self, raw: c.Shader) -> Option[&Shader] = if c.IsShaderValid(raw) then Some(Shader(raw, self)) else None
+
+impl Shader
+    id(&self) -> u32 = self.raw.id
+
+    // A uniform's location, `-1` where the shader has none of that name.
+    location(&self, name: string) -> i32
+        val n = cstring(name)
+        c.GetShaderLocation(self.raw, n.ptr)
+
+    // A vertex attribute's location.
+    location_attrib(&self, name: string) -> i32
+        val n = cstring(name)
+        c.GetShaderLocationAttrib(self.raw, n.ptr)
+
+    // The location raylib uses for one of its own slots (`SHADER_LOC_*`), and setting it.
+    loc(&self, index: i32) -> i32 = self.raw.locs[index]
+    set_loc(&self, index: i32, location: i32) = self.raw.locs[index] = location
+
+    set_float(&self, location: i32, value: f32)
+        var v = value
+        c.SetShaderValue(self.raw, location, ptr_cast(&v), SHADER_UNIFORM_FLOAT)
+
+    set_int(&self, location: i32, value: i32)
+        var v = value
+        c.SetShaderValue(self.raw, location, ptr_cast(&v), SHADER_UNIFORM_INT)
+
+    set_vec2(&self, location: i32, value: Vector2)
+        var v = value
+        c.SetShaderValue(self.raw, location, ptr_cast(&v), SHADER_UNIFORM_VEC2)
+
+    set_vec3(&self, location: i32, value: Vector3)
+        var v = value
+        c.SetShaderValue(self.raw, location, ptr_cast(&v), SHADER_UNIFORM_VEC3)
+
+    set_vec4(&self, location: i32, value: Vector4)
+        var v = value
+        c.SetShaderValue(self.raw, location, ptr_cast(&v), SHADER_UNIFORM_VEC4)
+
+    // An array uniform of `float`s, `vec2`s, `vec3`s or `vec4`s, as `uniform_type` says
+    // (`SHADER_UNIFORM_FLOAT`…`VEC4`). `false`, and nothing sent, where `values` is not a whole
+    // number of them.
+    set_floats(&self, location: i32, values: []const f32, uniform_type: i32) -> bool
+        val width = uniform_type match
+            SHADER_UNIFORM_FLOAT -> 1usize
+            SHADER_UNIFORM_VEC2 -> 2usize
+            SHADER_UNIFORM_VEC3 -> 3usize
+            SHADER_UNIFORM_VEC4 -> 4usize
+            _ -> 0usize
+        if width == 0 || values.len == 0 || values.len % width != 0 then return false
+        c.SetShaderValueV(self.raw, location, ptr_cast(as_ptr(values)), uniform_type, i32(values.len / width))
+        true
+    end set_floats
+
+    set_matrix(&self, location: i32, m: Matrix) = c.SetShaderValueMatrix(self.raw, location, m)
+
+    // A sampler uniform. The shader keeps no reference: keep `texture` alive while drawing.
+    set_texture(&self, location: i32, texture: &Texture) = c.SetShaderValueTexture(self.raw, location, texture.raw)
+
+// ## Meshes
+
+struct Mesh
+    raw: c.Mesh
+    private window: Option[&Window]
+
+impl Drop for Mesh
+    drop(self) = if self.window.is_some() then c.UnloadMesh(self.raw) else free_mesh_arrays(self.raw)
+
+// A mesh that was never uploaded has no GL buffers, and `UnloadMesh` would still ask GL to delete
+// them; its arrays are freed directly instead, with raylib's own allocator.
+private free_mesh_arrays(m: c.Mesh)
+    c.MemFree(ptr_cast(m.vertices))
+    c.MemFree(ptr_cast(m.texcoords))
+    c.MemFree(ptr_cast(m.texcoords2))
+    c.MemFree(ptr_cast(m.normals))
+    c.MemFree(ptr_cast(m.tangents))
+    c.MemFree(m.colors)
+    c.MemFree(ptr_cast(m.indices))
+    c.MemFree(ptr_cast(m.animVertices))
+    c.MemFree(ptr_cast(m.animNormals))
+    c.MemFree(m.boneIndices)
+    c.MemFree(ptr_cast(m.boneWeights))
+    c.MemFree(ptr_cast(m.vboId))
+end free_mesh_arrays
+
+// A copy of `items` in raylib's allocator, which is what a mesh's arrays have to be; null for none.
+private copy_out[T](items: []const T) -> *T
+    if items.len == 0 then return null
+    val p: *T = ptr_cast(c.MemAlloc(u32(items.len * sizeof(T))))
+    for i in 0..<items.len do p[i] = items[i]
+    p
+
+// A mesh built from vertex data in memory, not yet on the GPU — `upload` sends it. Each optional
+// array is empty or has one entry per vertex; `indices`, when given, are triangles over the
+// vertices. `None` where the lengths disagree or an index is out of range.
+mesh_from_data(vertices: []const Vector3, texcoords: []const Vector2 = [], normals: []const Vector3 = [],
+               colors: []const Color = [], indices: []const u16 = []) -> Option[&Mesh]
+    val n = vertices.len
+    if n == 0 || n > 65536 then return None
+    if texcoords.len != 0 && texcoords.len != n then return None
+    if normals.len != 0 && normals.len != n then return None
+    if colors.len != 0 && colors.len != n then return None
+    if indices.len == 0 && n % 3 != 0 then return None
+    if indices.len % 3 != 0 then return None
+    for i in indices do if usize(i) >= n then return None
+
+    var m: c.Mesh
+    m.vertexCount = i32(n)
+    m.triangleCount = i32(if indices.len == 0 then n / 3 else indices.len / 3)
+    m.vertices = ptr_cast(copy_out(vertices))
+    m.texcoords = ptr_cast(copy_out(texcoords))
+    m.normals = ptr_cast(copy_out(normals))
+    m.colors = ptr_cast(copy_out(colors))
+    m.indices = copy_out(indices)
+    Some(Mesh(m, None))
+end mesh_from_data
+
+impl Window
+    // ### Generated meshes, uploaded as they are made
+
+    gen_mesh_poly(&self, sides: i32, radius: f32) -> &Mesh = Mesh(c.GenMeshPoly(sides, radius), Some(self))
+
+    // A plane subdivided `res_x` by `res_z` times.
+    gen_mesh_plane(&self, width: f32, length: f32, res_x: i32, res_z: i32) -> &Mesh =
+        Mesh(c.GenMeshPlane(width, length, res_x, res_z), Some(self))
+
+    gen_mesh_cube(&self, width: f32, height: f32, length: f32) -> &Mesh = Mesh(c.GenMeshCube(width, height, length), Some(self))
+    gen_mesh_sphere(&self, radius: f32, rings: i32, slices: i32) -> &Mesh = Mesh(c.GenMeshSphere(radius, rings, slices), Some(self))
+
+    gen_mesh_hemisphere(&self, radius: f32, rings: i32, slices: i32) -> &Mesh =
+        Mesh(c.GenMeshHemiSphere(radius, rings, slices), Some(self))
+
+    gen_mesh_cylinder(&self, radius: f32, height: f32, slices: i32) -> &Mesh = Mesh(c.GenMeshCylinder(radius, height, slices), Some(self))
+    gen_mesh_cone(&self, radius: f32, height: f32, slices: i32) -> &Mesh = Mesh(c.GenMeshCone(radius, height, slices), Some(self))
+
+    gen_mesh_torus(&self, radius: f32, size: f32, radial_segments: i32, sides: i32) -> &Mesh =
+        Mesh(c.GenMeshTorus(radius, size, radial_segments, sides), Some(self))
+
+    gen_mesh_knot(&self, radius: f32, size: f32, radial_segments: i32, sides: i32) -> &Mesh =
+        Mesh(c.GenMeshKnot(radius, size, radial_segments, sides), Some(self))
+
+    // Terrain from a grayscale image's brightness, `size` across.
+    gen_mesh_heightmap(&self, heightmap: &Image, size: Vector3) -> &Mesh = Mesh(c.GenMeshHeightmap(heightmap.raw, size), Some(self))
+
+    // Cubes where an image's pixels are white — a maze from a picture.
+    gen_mesh_cubicmap(&self, cubicmap: &Image, cube_size: Vector3) -> &Mesh =
+        Mesh(c.GenMeshCubicmap(cubicmap.raw, cube_size), Some(self))
+
+impl Mesh
+    vertex_count(&self) -> i32 = self.raw.vertexCount
+    triangle_count(&self) -> i32 = self.raw.triangleCount
+    is_uploaded(&self) -> bool = self.window.is_some()
+
+    // Send it to the GPU, once; `dynamic` for one `update_buffer` will rewrite. Answers `false` for a
+    // mesh already there.
+    upload(&self, window: &Window, dynamic: bool = false) -> bool
+        if self.window.is_some() then return false
+        c.UploadMesh(&self.raw, dynamic)
+        self.window = Some(window)
+        true
+
+    // Rewrite part of vertex buffer `index` (0 positions, 1 texcoords, …) of an uploaded mesh.
+    update_buffer(&self, index: i32, data: []const u8, offset: i32) -> bool
+        if self.window.is_none() then return false
+        c.UpdateMeshBuffer(self.raw, index, as_ptr(data), i32(data.len), offset)
+        true
+
+    bounding_box(&self) -> BoundingBox = c.GetMeshBoundingBox(self.raw)
+
+    // Compute tangents from the normals and texcoords.
+    gen_tangents(&self) = c.GenMeshTangents(&self.raw)
+
+    // As an OBJ file, or as a C header.
+    export(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportMesh(self.raw, f.ptr)
+
+    export_as_code(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportMeshAsCode(self.raw, f.ptr)
+
+    draw(&self, material: &Material, transform: Matrix) = c.DrawMesh(self.raw, material.raw, transform)
+
+    draw_instanced(&self, material: &Material, transforms: []const Matrix) =
+        if transforms.len != 0 then c.DrawMeshInstanced(self.raw, material.raw, as_ptr(transforms), i32(transforms.len))
+
+    // Where `ray` meets the mesh placed by `transform`.
+    ray_collision(&self, ray: Ray, transform: Matrix) -> RayCollision = c.GetRayCollisionMesh(ray, self.raw, transform)
+
+// ## Materials
+
+// A material: a shader and its maps (`MATERIAL_MAP_*`). It keeps alive the textures and shader set
+// on it and frees only its own map array.
+struct Material
+    raw: c.Material
+    private window: &Window
+    private held: Buf[&Texture]
+    private shader: Option[&Shader]
+
+impl Drop for Material
+    drop(self) = c.MemFree(ptr_cast(self.raw.maps))
+
+impl Window
+    // raylib's default material: the default shader and a white diffuse map.
+    load_material_default(&self) -> &Material = Material(c.LoadMaterialDefault(), self, buf(), None)
+
+impl Material
+    set_texture(&self, map: i32, texture: &Texture)
+        c.SetMaterialTexture(&self.raw, map, texture.raw)
+        self.held.push(texture)
+
+    set_shader(&self, shader: &Shader)
+        self.raw.shader = shader.raw
+        self.shader = Some(shader)
+
+    // A map's tint and value.
+    set_map_color(&self, map: i32, color: Color) = self.raw.maps[map].color = color
+    set_map_value(&self, map: i32, value: f32) = self.raw.maps[map].value = value
+
+// ## Models
+
+struct Model
+    raw: c.Model
+    private window: &Window
+    private mesh: Option[&Mesh]
+    private textures: Buf[&Texture]
+    private shaders: Buf[&Shader]
+
+    // The textures the file brought, which the model owns.
+    private loaded: Buf[c.Texture]
+
+impl Drop for Model
+    drop(self)
+        var m = self.raw
+        if self.mesh.is_some() then m.meshCount = 0
+        c.UnloadModel(m)
+        for t in self.loaded do c.UnloadTexture(t)
+
+impl Window
+    // From OBJ, IQM, glTF, VOX or M3D; the meshes uploaded and the materials' textures loaded.
+    load_model(&self, file: string) -> Option[&Model]
+        val f = cstring(file)
+        val m = c.LoadModel(f.ptr)
+        if !c.IsModelValid(m) then return None
+        val default_id = c.GetShapesTexture().id
+        var loaded: Buf[c.Texture] = buf()
+        for i in 0..<m.materialCount
+            val t = m.materials[i].maps[MATERIAL_MAP_ALBEDO].texture
+            if t.id != 0 && t.id != default_id then loaded.push(t)
+        Some(Model(m, self, None, buf(), buf(), loaded))
+    end load_model
+
+    // A model of one mesh and the default material. The model keeps the mesh alive and draws it;
+    // the mesh is uploaded first if it was not.
+    load_model_from_mesh(&self, mesh: &Mesh) -> Option[&Model]
+        mesh.upload(self)
+        val m = c.LoadModelFromMesh(mesh.raw)
+        if c.IsModelValid(m) then Some(Model(m, self, Some(mesh), buf(), buf(), buf())) else None
+
+impl Model
+    mesh_count(&self) -> i32 = self.raw.meshCount
+    material_count(&self) -> i32 = self.raw.materialCount
+
+    // The local transform applied before the one a draw call gives.
+    transform(&self) -> Matrix = self.raw.transform
+    set_transform(&self, m: Matrix) = self.raw.transform = m
+
+    bounding_box(&self) -> BoundingBox = c.GetModelBoundingBox(self.raw)
+
+    // Which material mesh `mesh` draws with; `false` where either index is out of range.
+    set_mesh_material(&self, mesh: i32, material: i32) -> bool
+        if mesh < 0 || mesh >= self.raw.meshCount || material < 0 || material >= self.raw.materialCount then return false
+        c.SetModelMeshMaterial(&self.raw, mesh, material)
+        true
+
+    // A texture for one map (`MATERIAL_MAP_*`) of material `material`; the model keeps it alive.
+    set_material_texture(&self, material: i32, map: i32, texture: &Texture) -> bool
+        if material < 0 || material >= self.raw.materialCount then return false
+        c.SetMaterialTexture(&self.raw.materials[material], map, texture.raw)
+        self.textures.push(texture)
+        true
+
+    set_material_shader(&self, material: i32, shader: &Shader) -> bool
+        if material < 0 || material >= self.raw.materialCount then return false
+        self.raw.materials[material].shader = shader.raw
+        self.shaders.push(shader)
+        true
+
+    draw(&self, position: Vector3, scale: f32, tint: Color = WHITE) = c.DrawModel(self.raw, position, scale, tint)
+
+    // Rotated by `angle` degrees about `axis`.
+    draw_ex(&self, position: Vector3, axis: Vector3, angle: f32, scale: Vector3, tint: Color = WHITE) =
+        c.DrawModelEx(self.raw, position, axis, angle, scale, tint)
+
+    draw_wires(&self, position: Vector3, scale: f32, tint: Color = WHITE) = c.DrawModelWires(self.raw, position, scale, tint)
+
+    draw_wires_ex(&self, position: Vector3, axis: Vector3, angle: f32, scale: Vector3, tint: Color = WHITE) =
+        c.DrawModelWiresEx(self.raw, position, axis, angle, scale, tint)
+
+    // Pose the model at `frame` of animation `index`; `false` where `index` is out of range or
+    // the animation's skeleton is not this model's.
+    update_animation(&self, anims: &Animations, index: i32, frame: f32) -> bool
+        if index < 0 || index >= anims.count then return false
+        if !c.IsModelAnimationValid(self.raw, anims.list[index]) then return false
+        c.UpdateModelAnimation(self.raw, anims.list[index], frame)
+        true
+
+    // Two animations blended, `blend` from 0 (all `a`) to 1 (all `b`).
+    update_animation_blend(&self, anims: &Animations, a: i32, frame_a: f32, b: i32, frame_b: f32, blend: f32) -> bool
+        if a < 0 || a >= anims.count || b < 0 || b >= anims.count then return false
+        c.UpdateModelAnimationEx(self.raw, anims.list[a], frame_a, anims.list[b], frame_b, blend)
+        true
+
+// ## Animations
+
+// The animations of an IQM, glTF or M3D file.
+struct Animations
+    private list: *c.ModelAnimation
+    private count: i32
+
+impl Drop for Animations
+    drop(self) = c.UnloadModelAnimations(self.list, self.count)
+
+load_model_animations(file: string) -> Option[&Animations]
+    val f = cstring(file)
+    var count = 0i32
+    val p = c.LoadModelAnimations(f.ptr, &count)
+    if p == null || count == 0 then None else Some(Animations(p, count))
+
+impl Animations
+    len(&self) -> i32 = self.count
+    frame_count(&self, index: i32) -> i32 = self.list[index].keyframeCount
+    bone_count(&self, index: i32) -> u32 = self.list[index].boneCount
+
+    name(&self, index: i32) -> string
+        var bytes: Buf[u8] = buf()
+        for ch in self.list[index].name
+            if ch == 0 then break
+            bytes.push(u8(ch))
+        from_utf8_lossy(bytes.view())
+
+// ## Drawing in 3D — between `begin_mode_3d` and `end_mode_3d`
+
+draw_line_3d(start: Vector3, end: Vector3, color: Color) = c.DrawLine3D(start, end, color)
+draw_point_3d(position: Vector3, color: Color) = c.DrawPoint3D(position, color)
+
+// A circle about `center`, rotated `angle` degrees about `axis`.
+draw_circle_3d(center: Vector3, radius: f32, axis: Vector3, angle: f32, color: Color) = c.DrawCircle3D(center, radius, axis, angle, color)
+
+draw_triangle_3d(v1: Vector3, v2: Vector3, v3: Vector3, color: Color) = c.DrawTriangle3D(v1, v2, v3, color)
+
+draw_triangle_strip_3d(points: []const Vector3, color: Color) =
+    if points.len != 0 then c.DrawTriangleStrip3D(as_ptr(points), i32(points.len), color)
+
+draw_cube(position: Vector3, width: f32, height: f32, length: f32, color: Color) = c.DrawCube(position, width, height, length, color)
+draw_cube_v(position: Vector3, size: Vector3, color: Color) = c.DrawCubeV(position, size, color)
+
+draw_cube_wires(position: Vector3, width: f32, height: f32, length: f32, color: Color) =
+    c.DrawCubeWires(position, width, height, length, color)
+
+draw_cube_wires_v(position: Vector3, size: Vector3, color: Color) = c.DrawCubeWiresV(position, size, color)
+draw_sphere(center: Vector3, radius: f32, color: Color) = c.DrawSphere(center, radius, color)
+draw_sphere_ex(center: Vector3, radius: f32, rings: i32, slices: i32, color: Color) = c.DrawSphereEx(center, radius, rings, slices, color)
+
+draw_sphere_wires(center: Vector3, radius: f32, rings: i32, slices: i32, color: Color) =
+    c.DrawSphereWires(center, radius, rings, slices, color)
+
+draw_cylinder(position: Vector3, radius_top: f32, radius_bottom: f32, height: f32, sides: i32, color: Color) =
+    c.DrawCylinder(position, radius_top, radius_bottom, height, sides, color)
+
+draw_cylinder_ex(start: Vector3, end: Vector3, start_radius: f32, end_radius: f32, sides: i32, color: Color) =
+    c.DrawCylinderEx(start, end, start_radius, end_radius, sides, color)
+
+draw_cylinder_wires(position: Vector3, radius_top: f32, radius_bottom: f32, height: f32, sides: i32, color: Color) =
+    c.DrawCylinderWires(position, radius_top, radius_bottom, height, sides, color)
+
+draw_cylinder_wires_ex(start: Vector3, end: Vector3, start_radius: f32, end_radius: f32, sides: i32, color: Color) =
+    c.DrawCylinderWiresEx(start, end, start_radius, end_radius, sides, color)
+
+draw_capsule(start: Vector3, end: Vector3, radius: f32, rings: i32, slices: i32, color: Color) =
+    c.DrawCapsule(start, end, radius, rings, slices, color)
+
+draw_capsule_wires(start: Vector3, end: Vector3, radius: f32, rings: i32, slices: i32, color: Color) =
+    c.DrawCapsuleWires(start, end, radius, rings, slices, color)
+
+// A plane in x and z.
+draw_plane(center: Vector3, size: Vector2, color: Color) = c.DrawPlane(center, size, color)
+
+draw_ray(ray: Ray, color: Color) = c.DrawRay(ray, color)
+
+// A grid of `slices` lines each way, centred on the origin.
+draw_grid(slices: i32, spacing: f32) = c.DrawGrid(slices, spacing)
+
+draw_bounding_box(box: BoundingBox, color: Color) = c.DrawBoundingBox(box, color)
+
+// ## Collision in 3D
+
+check_collision_spheres(center1: Vector3, radius1: f32, center2: Vector3, radius2: f32) -> bool =
+    c.CheckCollisionSpheres(center1, radius1, center2, radius2)
+
+check_collision_boxes(a: BoundingBox, b: BoundingBox) -> bool = c.CheckCollisionBoxes(a, b)
+check_collision_box_sphere(box: BoundingBox, center: Vector3, radius: f32) -> bool = c.CheckCollisionBoxSphere(box, center, radius)
+
+ray_collision_sphere(ray: Ray, center: Vector3, radius: f32) -> RayCollision = c.GetRayCollisionSphere(ray, center, radius)
+ray_collision_box(ray: Ray, box: BoundingBox) -> RayCollision = c.GetRayCollisionBox(ray, box)
+ray_collision_triangle(ray: Ray, p1: Vector3, p2: Vector3, p3: Vector3) -> RayCollision = c.GetRayCollisionTriangle(ray, p1, p2, p3)
+
+ray_collision_quad(ray: Ray, p1: Vector3, p2: Vector3, p3: Vector3, p4: Vector3) -> RayCollision =
+    c.GetRayCollisionQuad(ray, p1, p2, p3, p4)

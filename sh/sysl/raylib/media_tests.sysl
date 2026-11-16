@@ -1,0 +1,151 @@
+module sh.sysl.raylib
+@tests
+
+import sysl.fs.{make_temp_dir, remove_dir_all, exists, read_bytes}
+import sysl.buf.{Buf, buf}
+import sysl.testing.skip
+
+// Waves, font rasterization and CPU meshes — the parts of audio, text and 3D that need no device.
+//
+// **The WAV is written here, byte by byte, from the RIFF layout**, so what raylib reads back is
+// checked against samples this file chose rather than against raylib's own writer.
+
+private push_u32(b: *Buf[u8], v: u32) = for i in 0..<4 do b.push(u8((v >> u32(8 * i)) & 0xff))
+private push_u16(b: *Buf[u8], v: u16) = for i in 0..<2 do b.push(u8((v >> u16(8 * i)) & 0xff))
+private push_text(b: *Buf[u8], s: string) = for ch in s.bytes do b.push(ch)
+
+// A 16-bit PCM WAV of `samples`, interleaved over `channels`.
+private wav(rate: u32, channels: u16, samples: []const i16) -> Buf[u8]
+    var b: Buf[u8] = buf()
+    val data_size = u32(samples.len * 2)
+    push_text(&b, "RIFF")
+    push_u32(&b, 36 + data_size)
+    push_text(&b, "WAVEfmt ")
+    push_u32(&b, 16)
+    push_u16(&b, 1)
+    push_u16(&b, channels)
+    push_u32(&b, rate)
+    push_u32(&b, rate * u32(channels) * 2)
+    push_u16(&b, channels * 2)
+    push_u16(&b, 16)
+    push_text(&b, "data")
+    push_u32(&b, data_size)
+    for s in samples do push_u16(&b, u16.wrap(s))
+    b
+end wav
+
+@test
+a_wav_in_memory_is_read_as_written()
+    val bytes = wav(8000, 2, [16384i16, -16384, 0, 32767, -32768, 8192])
+    val w = load_wave_from_memory(".wav", bytes.view()).unwrap()
+    assert_eq(w.frame_count(), 3u32, "three stereo frames")
+    assert_eq(w.channels(), 2u32, "two channels")
+    assert_eq(w.sample_rate(), 8000u32, "the rate")
+    assert_eq(w.sample_size(), 16u32, "16-bit")
+    val s = w.samples()
+    assert_eq(s.len(), 6usize, "every sample")
+    assert_eq(s[0], 0.5f32, "16384 is a half")
+    assert_eq(s[1], -0.5f32, "and its negative")
+    assert_eq(s[4], -1.0f32, "the most negative is -1")
+
+@test
+waves_are_edited_in_place()
+    val bytes = wav(8000, 1, [100i16, 200, 300, 400, 500, 600, 700, 800])
+    val w = load_wave_from_memory(".wav", bytes.view()).unwrap()
+    val copy = w.copy().unwrap()
+    w.crop(2, 5)
+    assert_eq(w.frame_count(), 3u32, "frames 2, 3 and 4")
+    assert_eq(w.samples()[0], 300.0f32 / 32768, "starting at frame 2")
+    assert_eq(copy.frame_count(), 8u32, "the copy is untouched")
+    copy.convert(8000, 32, 2)
+    assert_eq((copy.sample_size(), copy.channels()), (32u32, 2u32), "converted to float stereo")
+    assert_eq(copy.samples()[0], copy.samples()[1], "both channels carry the mono sample")
+    copy.convert(16000, 16, 1)
+    assert_eq(copy.frame_count(), 16u32, "resampling to twice the rate doubles the frames")
+
+@test
+bad_audio_is_refused()
+    assert(load_wave_from_memory(".wav", [1u8, 2, 3, 4]).is_none(), "garbage")
+    assert(load_wave_from_memory(".wav", []).is_none(), "nothing")
+    assert(load_wave("/nonexistent/raylib.wav").is_none(), "a missing file")
+
+@test
+waves_round_trip_through_a_file()
+    val dir = make_temp_dir("raylib-wave").unwrap()
+    val w = load_wave_from_memory(".wav", wav(22050, 1, [1000i16, -1000, 2000]).view()).unwrap()
+    assert(w.export(s"$dir/a.wav"), "exported")
+    val back = load_wave(s"$dir/a.wav").unwrap()
+    assert_eq(back.samples().view(), w.samples().view(), "the same samples")
+    assert_eq(back.sample_rate(), 22050u32, "the same rate")
+    assert(w.export_as_code(s"$dir/a.h"), "as a header")
+    remove_dir_all(dir).unwrap()
+
+// A system TrueType font, where this machine has one.
+private system_font() -> Buf[u8]
+    for f in ["/System/Library/Fonts/Supplemental/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+        if exists(f)
+            var b: Buf[u8] = buf()
+            for x in read_bytes(f).unwrap() do b.push(x)
+            return b
+    skip("no TrueType font on this machine")
+
+@test
+fonts_rasterize_without_a_gpu()
+    val ttf = system_font()
+    val glyphs = load_font_data(ttf.view(), 20).unwrap()
+    assert_eq(glyphs.len(), 95, "printable ASCII by default")
+    assert_eq(glyphs.codepoint(0), 32, "starting at space")
+    assert_eq(glyphs.codepoint(33), 65, "A is the 34th")
+    assert(glyphs.advance(33) > 5, "A has width")
+    val (w, h) = glyphs.image_size(33)
+    assert(w > 0 && h > 0, "and an image")
+
+    val some = load_font_data(ttf.view(), 32, [0x41, 0x20ac]).unwrap()
+    assert_eq(some.len(), 2, "only the codepoints asked for")
+    assert_eq(some.codepoint(1), 0x20ac, "in their order")
+
+    val (atlas, recs) = glyphs.atlas(20, 2).unwrap()
+    assert_eq(recs.len(), 95usize, "a rectangle per glyph")
+    assert(atlas.width() >= 64, "an atlas")
+    assert(recs[33].width > 0, "A is in it")
+    assert(load_font_data([1u8, 2, 3], 20).is_none(), "garbage is not a font")
+
+@test
+meshes_from_data()
+    val tri = [Vector3(0, 0, 0), Vector3(2, 0, 0), Vector3(0, 3, 1)]
+    val m = mesh_from_data(tri).unwrap()
+    assert_eq(m.vertex_count(), 3, "three vertices")
+    assert_eq(m.triangle_count(), 1, "one triangle")
+    assert(!m.is_uploaded(), "not on a GPU")
+    val bb = m.bounding_box()
+    assert_eq(bb.min, Vector3(0, 0, 0), "the box's low corner")
+    assert_eq(bb.max, Vector3(2, 3, 1), "and its high one")
+
+    val ray = Ray(Vector3(0.5, 0.5, 10), Vector3(0, 0, -1))
+    assert(m.ray_collision(ray, matrix_identity()).hit, "a ray through the triangle")
+    assert(!m.ray_collision(Ray(Vector3(5, 5, 10), Vector3(0, 0, -1)), matrix_identity()).hit, "and one past it")
+
+    val quad = mesh_from_data([Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(1, 1, 0), Vector3(0, 1, 0)],
+                              texcoords = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)],
+                              normals = [Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1)],
+                              indices = [0u16, 1, 2, 0, 2, 3]).unwrap()
+    assert_eq(quad.triangle_count(), 2, "two indexed triangles")
+    quad.gen_tangents()
+
+    val dir = make_temp_dir("raylib-mesh").unwrap()
+    assert(quad.export(s"$dir/quad.obj"), "exported as OBJ")
+    assert(quad.export_as_code(s"$dir/quad.h"), "and as a header")
+    remove_dir_all(dir).unwrap()
+
+@test
+mesh_data_is_checked()
+    val v = [Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0)]
+    assert(mesh_from_data([]).is_none(), "no vertices")
+    assert(mesh_from_data(v[0..<2]).is_none(), "not a whole triangle")
+    assert(mesh_from_data(v, texcoords = [Vector2(0, 0)]).is_none(), "too few texcoords")
+    assert(mesh_from_data(v, normals = [Vector3(0, 0, 1)]).is_none(), "too few normals")
+    assert(mesh_from_data(v, colors = [RED, RED]).is_none(), "too few colours")
+    assert(mesh_from_data(v, indices = [0u16, 1]).is_none(), "a part triangle of indices")
+    assert(mesh_from_data(v, indices = [0u16, 1, 3]).is_none(), "an index past the vertices")
+    assert(mesh_from_data(v, colors = [RED, GREEN, BLUE], indices = [0u16, 1, 2]).is_some(), "all of it right")
+    assert(load_model_animations("/nonexistent/raylib.iqm").is_none(), "missing animations")

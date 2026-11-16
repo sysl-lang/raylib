@@ -1,0 +1,126 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.cstring
+import sysl.slices.as_ptr
+
+// Textures and render textures: images on the GPU, and what draws them.
+//
+// **A texture is loaded through the `Window` and keeps it open**, because unloading one is a GL call
+// and needs the context the window owns. It is unloaded when the last reference goes.
+//
+// **A render texture's colour buffer is a `Texture` too** (`target.texture()`), one that keeps the
+// render texture alive instead of unloading anything itself, so it can be drawn like any other.
+
+struct Texture
+    raw: c.Texture
+    private window: &Window
+
+    // The render texture this one is the colour buffer of; it owns the GL texture, not this.
+    private target: Option[&RenderTexture]
+
+impl Drop for Texture
+    drop(self) = if self.target.is_none() then c.UnloadTexture(self.raw)
+
+struct RenderTexture
+    raw: c.RenderTexture
+    private window: &Window
+
+impl Drop for RenderTexture
+    drop(self) = c.UnloadRenderTexture(self.raw)
+
+impl Window
+    // ### Loading textures
+
+    // From an image file, uploaded.
+    load_texture(&self, file: string) -> Option[&Texture]
+        val f = cstring(file)
+        self.adopt_texture(c.LoadTexture(f.ptr))
+
+    load_texture_from_image(&self, image: &Image) -> Option[&Texture] = self.adopt_texture(c.LoadTextureFromImage(image.raw))
+
+    // A cubemap from an image holding its six faces in `layout` (`CUBEMAP_LAYOUT_*`).
+    load_texture_cubemap(&self, image: &Image, layout: i32) -> Option[&Texture] =
+        self.adopt_texture(c.LoadTextureCubemap(image.raw, layout))
+
+    // A texture to draw into, with a depth buffer.
+    load_render_texture(&self, width: i32, height: i32) -> Option[&RenderTexture]
+        val r = c.LoadRenderTexture(width, height)
+        if c.IsRenderTextureValid(r) then Some(RenderTexture(r, self)) else None
+
+    // The same in a `PIXELFORMAT_*` of the program's choosing.
+    load_render_texture_ex(&self, width: i32, height: i32, format: i32) -> Option[&RenderTexture]
+        val r = c.LoadRenderTextureEx(width, height, format)
+        if c.IsRenderTextureValid(r) then Some(RenderTexture(r, self)) else None
+
+    private adopt_texture(&self, raw: c.Texture) -> Option[&Texture] =
+        if c.IsTextureValid(raw) then Some(Texture(raw, self, None)) else None
+
+impl RenderTexture
+    width(&self) -> i32 = self.raw.texture.width
+    height(&self) -> i32 = self.raw.texture.height
+
+    // What was drawn into it, as a texture to draw.
+    texture(&self) -> &Texture = Texture(self.raw.texture, self.window, Some(self))
+
+impl Texture
+    width(&self) -> i32 = self.raw.width
+    height(&self) -> i32 = self.raw.height
+    mipmaps(&self) -> i32 = self.raw.mipmaps
+    format(&self) -> i32 = self.raw.format
+
+    // The GL texture's name, for a program that talks to GL itself.
+    id(&self) -> u32 = self.raw.id
+
+    // Read it back from the GPU.
+    to_image(&self) -> Option[&Image] = adopt_image(c.LoadImageFromTexture(self.raw))
+
+    // Replace every pixel, in the texture's own format. `false`, and nothing sent, where `pixels`
+    // is not exactly the texture's size.
+    update(&self, pixels: []const u8) -> bool
+        if pixels.len != usize(c.GetPixelDataSize(self.raw.width, self.raw.height, self.raw.format)) then return false
+        c.UpdateTexture(self.raw, as_ptr(pixels))
+        true
+
+    // Replace the pixels inside `rec`; `false` where `pixels` is not that rectangle's size.
+    update_rec(&self, rec: Rectangle, pixels: []const u8) -> bool
+        if pixels.len != usize(c.GetPixelDataSize(i32(rec.width), i32(rec.height), self.raw.format)) then return false
+        c.UpdateTextureRec(self.raw, rec, as_ptr(pixels))
+        true
+
+    gen_mipmaps(&self) = c.GenTextureMipmaps(&self.raw)
+
+    // `TEXTURE_FILTER_*` and `TEXTURE_WRAP_*`.
+    set_filter(&self, filter: i32) = c.SetTextureFilter(self.raw, filter)
+    set_wrap(&self, wrap: i32) = c.SetTextureWrap(self.raw, wrap)
+
+    // ### Drawing it
+
+    draw(&self, x: i32, y: i32, tint: Color = WHITE) = c.DrawTexture(self.raw, x, y, tint)
+    draw_v(&self, position: Vector2, tint: Color = WHITE) = c.DrawTextureV(self.raw, position, tint)
+
+    // Rotated by `rotation` degrees and scaled.
+    draw_ex(&self, position: Vector2, rotation: f32, scale: f32, tint: Color = WHITE) =
+        c.DrawTextureEx(self.raw, position, rotation, scale, tint)
+
+    // The part `source` of it; a negative width or height flips it.
+    draw_rec(&self, source: Rectangle, position: Vector2, tint: Color = WHITE) = c.DrawTextureRec(self.raw, source, position, tint)
+
+    // The part `source` into `dest`, rotated about `origin` (relative to `dest`).
+    draw_pro(&self, source: Rectangle, dest: Rectangle, origin: Vector2, rotation: f32, tint: Color = WHITE) =
+        c.DrawTexturePro(self.raw, source, dest, origin, rotation, tint)
+
+    // Stretched as a nine-patch (or three-patch) into `dest`, the borders kept.
+    draw_npatch(&self, info: NPatchInfo, dest: Rectangle, origin: Vector2, rotation: f32, tint: Color = WHITE) =
+        c.DrawTextureNPatch(self.raw, info, dest, origin, rotation, tint)
+
+    // A camera-facing quad in 3D.
+    draw_billboard(&self, camera: Camera3D, position: Vector3, scale: f32, tint: Color = WHITE) =
+        c.DrawBillboard(camera, self.raw, position, scale, tint)
+
+    draw_billboard_rec(&self, camera: Camera3D, source: Rectangle, position: Vector3, size: Vector2, tint: Color = WHITE) =
+        c.DrawBillboardRec(camera, self.raw, source, position, size, tint)
+
+    draw_billboard_pro(&self, camera: Camera3D, source: Rectangle, position: Vector3, up: Vector3, size: Vector2,
+                       origin: Vector2, rotation: f32, tint: Color = WHITE) =
+        c.DrawBillboardPro(camera, self.raw, source, position, up, size, origin, rotation, tint)

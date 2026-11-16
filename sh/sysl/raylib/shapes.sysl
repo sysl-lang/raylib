@@ -1,0 +1,209 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.slices.as_ptr
+
+// raylib's `rshapes`: 2D drawing, splines, and the 2D collision tests.
+//
+// Every call is raylib's, renamed; a list of points is a slice rather than a pointer and a count.
+// raylib names the integer and the vector forms of one shape apart (`DrawCircle`, `DrawCircleV`),
+// and so does this module — sysl overloads by type no more than C does.
+
+// A pointer to the first element, or null for an empty slice, which raylib reads as no points.
+private pts(points: []const Vector2) -> *Vector2 = if points.len == 0 then null else as_ptr(points)
+
+// ## The texture shapes are drawn with
+
+// Draw shapes with a region of `texture` instead of raylib's white pixel — one texture for shapes
+// and sprites saves a draw call per switch. The window keeps no reference: keep `texture` alive.
+set_shapes_texture(texture: &Texture, source: Rectangle) = c.SetShapesTexture(texture.raw, source)
+
+shapes_texture_rectangle() -> Rectangle = c.GetShapesTextureRectangle()
+
+// ## Points and lines
+
+draw_pixel(x: i32, y: i32, color: Color) = c.DrawPixel(x, y, color)
+draw_pixel_v(position: Vector2, color: Color) = c.DrawPixelV(position, color)
+draw_line(x1: i32, y1: i32, x2: i32, y2: i32, color: Color) = c.DrawLine(x1, y1, x2, y2, color)
+draw_line_v(start: Vector2, end: Vector2, color: Color) = c.DrawLineV(start, end, color)
+draw_line_ex(start: Vector2, end: Vector2, thick: f32, color: Color) = c.DrawLineEx(start, end, thick, color)
+draw_line_strip(points: []const Vector2, color: Color) = c.DrawLineStrip(pts(points), i32(points.len), color)
+
+// A cubic-eased curve from `start` to `end`.
+draw_line_bezier(start: Vector2, end: Vector2, thick: f32, color: Color) = c.DrawLineBezier(start, end, thick, color)
+
+draw_line_dashed(start: Vector2, end: Vector2, dash: i32, space: i32, color: Color) =
+    c.DrawLineDashed(start, end, dash, space, color)
+
+// ## Triangles — the vertices counter-clockwise
+
+draw_triangle(v1: Vector2, v2: Vector2, v3: Vector2, color: Color) = c.DrawTriangle(v1, v2, v3, color)
+
+draw_triangle_gradient(v1: Vector2, v2: Vector2, v3: Vector2, c1: Color, c2: Color, c3: Color) =
+    c.DrawTriangleGradient(v1, v2, v3, c1, c2, c3)
+
+draw_triangle_lines(v1: Vector2, v2: Vector2, v3: Vector2, color: Color) = c.DrawTriangleLines(v1, v2, v3, color)
+
+draw_triangle_lines_ex(v1: Vector2, v2: Vector2, v3: Vector2, thick: f32, color: Color) =
+    c.DrawTriangleLinesEx(v1, v2, v3, thick, color)
+
+// A fan around the first point.
+draw_triangle_fan(points: []const Vector2, color: Color) = c.DrawTriangleFan(pts(points), i32(points.len), color)
+
+draw_triangle_strip(points: []const Vector2, color: Color) = c.DrawTriangleStrip(pts(points), i32(points.len), color)
+
+// ## Rectangles
+
+draw_rectangle(x: i32, y: i32, width: i32, height: i32, color: Color) = c.DrawRectangle(x, y, width, height, color)
+draw_rectangle_v(position: Vector2, size: Vector2, color: Color) = c.DrawRectangleV(position, size, color)
+draw_rectangle_rec(rec: Rectangle, color: Color) = c.DrawRectangleRec(rec, color)
+
+// Rotated by `rotation` degrees about `origin`, which is relative to the rectangle's corner.
+draw_rectangle_pro(rec: Rectangle, origin: Vector2, rotation: f32, color: Color) = c.DrawRectanglePro(rec, origin, rotation, color)
+
+draw_rectangle_gradient_v(x: i32, y: i32, width: i32, height: i32, top: Color, bottom: Color) =
+    c.DrawRectangleGradientV(x, y, width, height, top, bottom)
+
+draw_rectangle_gradient_h(x: i32, y: i32, width: i32, height: i32, left: Color, right: Color) =
+    c.DrawRectangleGradientH(x, y, width, height, left, right)
+
+// The corners counter-clockwise from the top left.
+draw_rectangle_gradient_ex(rec: Rectangle, top_left: Color, bottom_left: Color, bottom_right: Color, top_right: Color) =
+    c.DrawRectangleGradientEx(rec, top_left, bottom_left, bottom_right, top_right)
+
+draw_rectangle_lines(x: i32, y: i32, width: i32, height: i32, color: Color) = c.DrawRectangleLines(x, y, width, height, color)
+draw_rectangle_lines_ex(rec: Rectangle, thick: f32, color: Color) = c.DrawRectangleLinesEx(rec, thick, color)
+
+// `roundness` from 0 (square) to 1 (the short side a full semicircle).
+draw_rectangle_rounded(rec: Rectangle, roundness: f32, segments: i32, color: Color) =
+    c.DrawRectangleRounded(rec, roundness, segments, color)
+
+draw_rectangle_rounded_lines(rec: Rectangle, roundness: f32, segments: i32, color: Color) =
+    c.DrawRectangleRoundedLines(rec, roundness, segments, color)
+
+draw_rectangle_rounded_lines_ex(rec: Rectangle, roundness: f32, segments: i32, thick: f32, color: Color) =
+    c.DrawRectangleRoundedLinesEx(rec, roundness, segments, thick, color)
+
+// ## Regular polygons, circles, ellipses and rings — angles in degrees
+
+draw_poly(center: Vector2, sides: i32, radius: f32, rotation: f32, color: Color) = c.DrawPoly(center, sides, radius, rotation, color)
+
+draw_poly_lines(center: Vector2, sides: i32, radius: f32, rotation: f32, color: Color) =
+    c.DrawPolyLines(center, sides, radius, rotation, color)
+
+draw_poly_lines_ex(center: Vector2, sides: i32, radius: f32, rotation: f32, thick: f32, color: Color) =
+    c.DrawPolyLinesEx(center, sides, radius, rotation, thick, color)
+
+draw_circle(x: i32, y: i32, radius: f32, color: Color) = c.DrawCircle(x, y, radius, color)
+draw_circle_v(center: Vector2, radius: f32, color: Color) = c.DrawCircleV(center, radius, color)
+draw_circle_gradient(center: Vector2, radius: f32, inner: Color, outer: Color) = c.DrawCircleGradient(center, radius, inner, outer)
+
+draw_circle_sector(center: Vector2, radius: f32, start_angle: f32, end_angle: f32, segments: i32, color: Color) =
+    c.DrawCircleSector(center, radius, start_angle, end_angle, segments, color)
+
+draw_circle_sector_lines(center: Vector2, radius: f32, start_angle: f32, end_angle: f32, segments: i32, color: Color) =
+    c.DrawCircleSectorLines(center, radius, start_angle, end_angle, segments, color)
+
+draw_circle_sector_lines_ex(center: Vector2, radius: f32, start_angle: f32, end_angle: f32, segments: i32, thick: f32, color: Color) =
+    c.DrawCircleSectorLinesEx(center, radius, start_angle, end_angle, segments, thick, color)
+
+draw_circle_lines(x: i32, y: i32, radius: f32, color: Color) = c.DrawCircleLines(x, y, radius, color)
+draw_circle_lines_v(center: Vector2, radius: f32, color: Color) = c.DrawCircleLinesV(center, radius, color)
+draw_circle_lines_ex(center: Vector2, radius: f32, thick: f32, color: Color) = c.DrawCircleLinesEx(center, radius, thick, color)
+
+draw_ellipse(x: i32, y: i32, radius_h: f32, radius_v: f32, color: Color) = c.DrawEllipse(x, y, radius_h, radius_v, color)
+draw_ellipse_v(center: Vector2, radius_h: f32, radius_v: f32, color: Color) = c.DrawEllipseV(center, radius_h, radius_v, color)
+draw_ellipse_lines(x: i32, y: i32, radius_h: f32, radius_v: f32, color: Color) = c.DrawEllipseLines(x, y, radius_h, radius_v, color)
+
+draw_ellipse_lines_v(center: Vector2, radius_h: f32, radius_v: f32, color: Color) =
+    c.DrawEllipseLinesV(center, radius_h, radius_v, color)
+
+draw_ellipse_lines_ex(center: Vector2, radius_h: f32, radius_v: f32, thick: f32, color: Color) =
+    c.DrawEllipseLinesEx(center, radius_h, radius_v, thick, color)
+
+draw_ring(center: Vector2, inner: f32, outer: f32, start_angle: f32, end_angle: f32, segments: i32, color: Color) =
+    c.DrawRing(center, inner, outer, start_angle, end_angle, segments, color)
+
+draw_ring_lines(center: Vector2, inner: f32, outer: f32, start_angle: f32, end_angle: f32, segments: i32, color: Color) =
+    c.DrawRingLines(center, inner, outer, start_angle, end_angle, segments, color)
+
+draw_ring_lines_ex(center: Vector2, inner: f32, outer: f32, start_angle: f32, end_angle: f32, segments: i32, thick: f32, color: Color) =
+    c.DrawRingLinesEx(center, inner, outer, start_angle, end_angle, segments, thick, color)
+
+// ## Splines — through at least two points (linear), four (basis, Catmull-Rom), three or four
+// (Bézier, quadratic or cubic: every second or third point a control point)
+
+draw_spline_linear(points: []const Vector2, thick: f32, color: Color) = c.DrawSplineLinear(pts(points), i32(points.len), thick, color)
+draw_spline_basis(points: []const Vector2, thick: f32, color: Color) = c.DrawSplineBasis(pts(points), i32(points.len), thick, color)
+
+draw_spline_catmull_rom(points: []const Vector2, thick: f32, color: Color) =
+    c.DrawSplineCatmullRom(pts(points), i32(points.len), thick, color)
+
+draw_spline_bezier_quadratic(points: []const Vector2, thick: f32, color: Color) =
+    c.DrawSplineBezierQuadratic(pts(points), i32(points.len), thick, color)
+
+draw_spline_bezier_cubic(points: []const Vector2, thick: f32, color: Color) =
+    c.DrawSplineBezierCubic(pts(points), i32(points.len), thick, color)
+
+draw_spline_segment_linear(p1: Vector2, p2: Vector2, thick: f32, color: Color) = c.DrawSplineSegmentLinear(p1, p2, thick, color)
+
+draw_spline_segment_basis(p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, thick: f32, color: Color) =
+    c.DrawSplineSegmentBasis(p1, p2, p3, p4, thick, color)
+
+draw_spline_segment_catmull_rom(p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, thick: f32, color: Color) =
+    c.DrawSplineSegmentCatmullRom(p1, p2, p3, p4, thick, color)
+
+draw_spline_segment_bezier_quadratic(p1: Vector2, control: Vector2, p3: Vector2, thick: f32, color: Color) =
+    c.DrawSplineSegmentBezierQuadratic(p1, control, p3, thick, color)
+
+draw_spline_segment_bezier_cubic(p1: Vector2, c2: Vector2, c3: Vector2, p4: Vector2, thick: f32, color: Color) =
+    c.DrawSplineSegmentBezierCubic(p1, c2, c3, p4, thick, color)
+
+// The point at `t` in `0..1` along one segment of each kind.
+spline_point_linear(start: Vector2, end: Vector2, t: f32) -> Vector2 = c.GetSplinePointLinear(start, end, t)
+
+spline_point_basis(p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, t: f32) -> Vector2 =
+    c.GetSplinePointBasis(p1, p2, p3, p4, t)
+
+spline_point_catmull_rom(p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, t: f32) -> Vector2 =
+    c.GetSplinePointCatmullRom(p1, p2, p3, p4, t)
+
+spline_point_bezier_quadratic(p1: Vector2, control: Vector2, p3: Vector2, t: f32) -> Vector2 =
+    c.GetSplinePointBezierQuadratic(p1, control, p3, t)
+
+spline_point_bezier_cubic(p1: Vector2, c2: Vector2, c3: Vector2, p4: Vector2, t: f32) -> Vector2 =
+    c.GetSplinePointBezierCubic(p1, c2, c3, p4, t)
+
+// ## Collision
+
+check_collision_recs(a: Rectangle, b: Rectangle) -> bool = c.CheckCollisionRecs(a, b)
+
+check_collision_circles(center1: Vector2, radius1: f32, center2: Vector2, radius2: f32) -> bool =
+    c.CheckCollisionCircles(center1, radius1, center2, radius2)
+
+check_collision_circle_rec(center: Vector2, radius: f32, rec: Rectangle) -> bool = c.CheckCollisionCircleRec(center, radius, rec)
+
+check_collision_circle_line(center: Vector2, radius: f32, p1: Vector2, p2: Vector2) -> bool =
+    c.CheckCollisionCircleLine(center, radius, p1, p2)
+
+check_collision_point_rec(point: Vector2, rec: Rectangle) -> bool = c.CheckCollisionPointRec(point, rec)
+check_collision_point_circle(point: Vector2, center: Vector2, radius: f32) -> bool = c.CheckCollisionPointCircle(point, center, radius)
+
+check_collision_point_triangle(point: Vector2, p1: Vector2, p2: Vector2, p3: Vector2) -> bool =
+    c.CheckCollisionPointTriangle(point, p1, p2, p3)
+
+// Within `threshold` pixels of the segment `p1`–`p2`.
+check_collision_point_line(point: Vector2, p1: Vector2, p2: Vector2, threshold: i32) -> bool =
+    c.CheckCollisionPointLine(point, p1, p2, threshold)
+
+// Inside the polygon whose vertices `points` lists.
+check_collision_point_poly(point: Vector2, points: []const Vector2) -> bool =
+    c.CheckCollisionPointPoly(point, pts(points), i32(points.len))
+
+// Where two segments cross, or `None` where they do not.
+check_collision_lines(start1: Vector2, end1: Vector2, start2: Vector2, end2: Vector2) -> Option[Vector2]
+    var at = Vector2(0, 0)
+    if c.CheckCollisionLines(start1, end1, start2, end2, &at) then Some(at) else None
+
+// The overlap of two rectangles; an empty one where they do not overlap.
+collision_rec(a: Rectangle, b: Rectangle) -> Rectangle = c.GetCollisionRec(a, b)

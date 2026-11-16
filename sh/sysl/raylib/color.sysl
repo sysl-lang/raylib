@@ -1,0 +1,69 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.slices.as_ptr
+
+// Colours: raylib's palette, and its colour arithmetic as methods on `Color`'s alias.
+
+// A colour from `0xRRGGBBAA`.
+rgba(hex: u32) -> Color = Color(u8(hex >> 24), u8((hex >> 16) & 0xff), u8((hex >> 8) & 0xff), u8(hex & 0xff))
+
+// An opaque colour.
+rgb(r: u8, g: u8, b: u8) -> Color = Color(r, g, b, 255)
+
+// ## The palette — raylib's own values, read out of raylib.h by `constants.sysl`
+
+val LIGHTGRAY = rgba(LIGHTGRAY_RGBA)
+val GRAY = rgba(GRAY_RGBA)
+val DARKGRAY = rgba(DARKGRAY_RGBA)
+val YELLOW = rgba(YELLOW_RGBA)
+val GOLD = rgba(GOLD_RGBA)
+val ORANGE = rgba(ORANGE_RGBA)
+val PINK = rgba(PINK_RGBA)
+val RED = rgba(RED_RGBA)
+val MAROON = rgba(MAROON_RGBA)
+val GREEN = rgba(GREEN_RGBA)
+val LIME = rgba(LIME_RGBA)
+val DARKGREEN = rgba(DARKGREEN_RGBA)
+val SKYBLUE = rgba(SKYBLUE_RGBA)
+val BLUE = rgba(BLUE_RGBA)
+val DARKBLUE = rgba(DARKBLUE_RGBA)
+val PURPLE = rgba(PURPLE_RGBA)
+val VIOLET = rgba(VIOLET_RGBA)
+val DARKPURPLE = rgba(DARKPURPLE_RGBA)
+val BEIGE = rgba(BEIGE_RGBA)
+val BROWN = rgba(BROWN_RGBA)
+val DARKBROWN = rgba(DARKBROWN_RGBA)
+val WHITE = rgba(WHITE_RGBA)
+val BLACK = rgba(BLACK_RGBA)
+
+// Transparent black — clearing to it leaves nothing.
+val BLANK = rgba(BLANK_RGBA)
+val MAGENTA = rgba(MAGENTA_RGBA)
+
+// raylib's off-white background.
+val RAYWHITE = rgba(RAYWHITE_RGBA)
+
+// ## Free functions
+
+// The colour from `0xRRGGBBAA`, as raylib reads one — `rgba` without the call into C.
+get_color(hex: u32) -> Color = c.GetColor(hex)
+
+// From hue in degrees and saturation and value in `0..1`.
+color_from_hsv(hue: f32, saturation: f32, value: f32) -> Color = c.ColorFromHSV(hue, saturation, value)
+
+// From four channels in `0..1`.
+color_from_normalized(v: Vector4) -> Color = c.ColorFromNormalized(v)
+
+// Bytes per pixel times pixels: how big an image of that size and `PIXELFORMAT_*` is.
+pixel_data_size(width: i32, height: i32, format: i32) -> i32 = c.GetPixelDataSize(width, height, format)
+
+// The first pixel of `bytes` in `format`, as RGBA; `None` where `bytes` is shorter than one pixel.
+pixel_color(bytes: []const u8, format: i32) -> Option[Color] =
+    if i32(bytes.len) < c.GetPixelDataSize(1, 1, format) then None else Some(c.GetPixelColor(as_ptr(bytes), format))
+
+// Write `color` as one pixel of `format` at the start of `bytes`; `false` where it does not fit.
+set_pixel_color(bytes: []u8, color: Color, format: i32) -> bool
+    if i32(bytes.len) < c.GetPixelDataSize(1, 1, format) then return false
+    c.SetPixelColor(&bytes[0], color, format)
+    true

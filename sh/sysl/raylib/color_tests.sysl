@@ -1,0 +1,151 @@
+module sh.sysl.raylib
+@tests
+
+// Colours, constants and the 2D geometry: the parts of raylib that need neither a window nor a file.
+//
+// **The palette and the constants are checked against raylib's cheatsheet**, the values its
+// documentation prints, not against the header the `c const`s read — a test comparing a `c const`
+// with the same expression in C could not fail.
+
+@test
+the_palette_is_raylibs()
+    assert_eq(RED, Color(230, 41, 55, 255), "RED")
+    assert_eq(RAYWHITE, Color(245, 245, 245, 255), "RAYWHITE")
+    assert_eq(DARKBLUE, Color(0, 82, 172, 255), "DARKBLUE")
+    assert_eq(GOLD, Color(255, 203, 0, 255), "GOLD")
+    assert_eq(BLANK, Color(0, 0, 0, 0), "BLANK is transparent")
+    assert_eq(MAGENTA, Color(255, 0, 255, 255), "MAGENTA")
+    assert_eq(LIGHTGRAY, Color(200, 200, 200, 255), "LIGHTGRAY")
+    assert_eq(SKYBLUE, Color(102, 191, 255, 255), "SKYBLUE")
+    assert_eq(WHITE, Color(255, 255, 255, 255), "WHITE")
+    assert_eq(BLACK, Color(0, 0, 0, 255), "BLACK")
+
+@test
+the_constants_are_raylibs()
+    assert_eq(KEY_SPACE, 32, "KEY_SPACE")
+    assert_eq(KEY_A, 65, "KEY_A")
+    assert_eq(KEY_ESCAPE, 256, "KEY_ESCAPE")
+    assert_eq(KEY_RIGHT, 262, "KEY_RIGHT")
+    assert_eq(KEY_F1, 290, "KEY_F1")
+    assert_eq(MOUSE_BUTTON_LEFT, 0, "MOUSE_BUTTON_LEFT")
+    assert_eq(MOUSE_BUTTON_RIGHT, 1, "MOUSE_BUTTON_RIGHT")
+    assert_eq(FLAG_VSYNC_HINT, 0x40u32, "FLAG_VSYNC_HINT")
+    assert_eq(FLAG_WINDOW_RESIZABLE, 0x4u32, "FLAG_WINDOW_RESIZABLE")
+    assert_eq(FLAG_MSAA_4X_HINT, 0x20u32, "FLAG_MSAA_4X_HINT")
+    assert_eq(LOG_WARNING, 4, "LOG_WARNING")
+    assert_eq(PIXELFORMAT_UNCOMPRESSED_GRAYSCALE, 1, "GRAYSCALE")
+    assert_eq(PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 7, "R8G8B8A8")
+    assert_eq(GESTURE_TAP, 1u32, "GESTURE_TAP")
+    assert_eq(GESTURE_PINCH_OUT, 512u32, "GESTURE_PINCH_OUT")
+    assert_eq(GAMEPAD_BUTTON_RIGHT_FACE_DOWN, 7, "GAMEPAD_BUTTON_RIGHT_FACE_DOWN")
+    assert_eq(BLEND_ADDITIVE, 1, "BLEND_ADDITIVE")
+    assert_eq(CAMERA_ORTHOGRAPHIC, 1, "CAMERA_ORTHOGRAPHIC")
+    assert_eq(RAYLIB_VERSION_MAJOR, 6, "built against raylib 6")
+
+@test
+rgba_and_get_color_agree()
+    assert_eq(rgba(0x11223344), Color(0x11, 0x22, 0x33, 0x44), "rgba")
+    assert_eq(get_color(0x11223344), rgba(0x11223344), "raylib's GetColor agrees")
+    assert_eq(get_color(0xE62937FF), RED, "RED by hex")
+    assert_eq(rgb(1, 2, 3), Color(1, 2, 3, 255), "rgb is opaque")
+
+@test
+color_methods()
+    assert_eq(RED.to_int(), i32.wrap(0xE62937FFu32), "to_int packs 0xRRGGBBAA")
+    assert_eq(RED.fade(0.5).a, 127u8, "fade")
+    assert_eq(RED.alpha(0).a, 0u8, "alpha")
+    assert_eq(WHITE.normalize(), Vector4(1, 1, 1, 1), "normalize")
+    assert_eq(color_from_normalized(Vector4(1, 0, 1, 1)), MAGENTA, "from normalized")
+    assert_eq(color_from_hsv(0, 1, 1), Color(255, 0, 0, 255), "hue 0 is red")
+    assert_eq(color_from_hsv(120, 1, 1), Color(0, 255, 0, 255), "hue 120 is green")
+    assert_eq(Color(0, 0, 255, 255).to_hsv(), Vector3(240, 1, 1), "blue is hue 240")
+    assert_eq(WHITE.tint(Color(255, 0, 0, 255)), Color(255, 0, 0, 255), "tint multiplies")
+    assert_eq(RED.brightness(-1), Color(0, 0, 0, 255), "brightness -1 is black")
+    assert_eq(RED.brightness(1), Color(255, 255, 255, 255), "brightness 1 is white")
+    assert_eq(GRAY.contrast(0), GRAY, "contrast 0 leaves it")
+    assert_eq(BLACK.lerp(WHITE, 0.5), Color(127, 127, 127, 255), "lerp")
+    assert_eq(BLACK.alpha_blend(WHITE, WHITE), WHITE, "opaque over anything")
+    assert_eq(BLACK.alpha_blend(BLANK, WHITE), BLACK, "transparent over anything")
+
+@test
+pixels_in_a_format()
+    assert_eq(pixel_data_size(4, 3, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8), 48, "four bytes a pixel")
+    assert_eq(pixel_data_size(4, 3, PIXELFORMAT_UNCOMPRESSED_GRAYSCALE), 12, "one byte a pixel")
+    assert_eq(pixel_data_size(4, 3, PIXELFORMAT_UNCOMPRESSED_R5G6B5), 24, "two bytes a pixel")
+    var bytes = [0u8; 4]
+    assert(set_pixel_color(bytes, Color(10, 20, 30, 40), PIXELFORMAT_UNCOMPRESSED_R8G8B8A8), "written")
+    assert_eq(bytes, [10u8, 20, 30, 40], "as bytes")
+    assert_eq(pixel_color(bytes, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8), Some(Color(10, 20, 30, 40)), "read back")
+    assert_eq(pixel_color(bytes[0..<3], PIXELFORMAT_UNCOMPRESSED_R8G8B8A8), None, "a short slice is refused")
+    assert(!set_pixel_color(bytes[0..<2], RED, PIXELFORMAT_UNCOMPRESSED_R8G8B8), "and so is a short destination")
+
+@test
+collisions_2d()
+    val r = Rectangle(0, 0, 10, 10)
+    assert(check_collision_recs(r, Rectangle(5, 5, 10, 10)), "overlapping rectangles")
+    assert(!check_collision_recs(r, Rectangle(20, 0, 10, 10)), "apart")
+    assert_eq(collision_rec(r, Rectangle(5, 6, 10, 10)), Rectangle(5, 6, 5, 4), "the overlap")
+    assert_eq(collision_rec(r, Rectangle(20, 0, 10, 10)).width, 0.0f32, "no overlap is empty")
+    assert(check_collision_circles(Vector2(0, 0), 5, Vector2(8, 0), 4), "circles touching")
+    assert(!check_collision_circles(Vector2(0, 0), 5, Vector2(10, 0), 4), "circles apart")
+    assert(check_collision_circle_rec(Vector2(12, 5), 3, r), "a circle over an edge")
+    assert(!check_collision_circle_rec(Vector2(15, 5), 3, r), "a circle beside it")
+    assert(check_collision_circle_line(Vector2(0, 1), 2, Vector2(-5, 0), Vector2(5, 0)), "a circle across a line")
+    assert(check_collision_point_rec(Vector2(5, 5), r), "a point inside")
+    assert(!check_collision_point_rec(Vector2(11, 5), r), "a point outside")
+    assert(check_collision_point_circle(Vector2(3, 4), Vector2(0, 0), 5.1), "inside a circle")
+    assert(!check_collision_point_circle(Vector2(3, 4), Vector2(0, 0), 4.9), "outside it")
+    val a = Vector2(0, 0)
+    val b = Vector2(10, 0)
+    val t = Vector2(0, 10)
+    assert(check_collision_point_triangle(Vector2(2, 2), a, b, t), "inside a triangle")
+    assert(!check_collision_point_triangle(Vector2(8, 8), a, b, t), "past its hypotenuse")
+    assert(check_collision_point_line(Vector2(5, 1), a, b, 2), "near a line")
+    assert(!check_collision_point_line(Vector2(5, 5), a, b, 2), "far from it")
+    val square = [Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10)]
+    assert(check_collision_point_poly(Vector2(5, 5), square), "inside a polygon")
+    assert(!check_collision_point_poly(Vector2(15, 5), square), "outside it")
+    assert(!check_collision_point_poly(Vector2(5, 5), []), "an empty polygon holds nothing")
+    assert_eq(check_collision_lines(Vector2(0, 0), Vector2(10, 10), Vector2(0, 10), Vector2(10, 0)), Some(Vector2(5, 5)), "crossing")
+    assert_eq(check_collision_lines(Vector2(0, 0), Vector2(10, 0), Vector2(0, 5), Vector2(10, 5)), None, "parallel")
+
+@test
+spline_points()
+    val p1 = Vector2(0, 0)
+    val p2 = Vector2(10, 20)
+    assert_eq(spline_point_linear(p1, p2, 0.5), Vector2(5, 10), "the middle of a line")
+    assert_eq(spline_point_linear(p1, p2, 0), p1, "its start")
+
+    // A quadratic Bézier at t = 1/2 is a quarter of each end and half the control point.
+    assert_eq(spline_point_bezier_quadratic(Vector2(0, 0), Vector2(10, 10), Vector2(20, 0), 0.5), Vector2(10, 5), "quadratic")
+
+    // A cubic one at t = 1/2: an eighth of each end and three eighths of each control point.
+    assert_eq(spline_point_bezier_cubic(Vector2(0, 0), Vector2(0, 8), Vector2(8, 8), Vector2(8, 0), 0.5), Vector2(4, 6), "cubic")
+
+    // A Catmull-Rom segment runs from its second point to its third.
+    val q = [Vector2(0, 0), Vector2(1, 1), Vector2(2, 3), Vector2(4, 4)]
+    assert_eq(spline_point_catmull_rom(q[0], q[1], q[2], q[3], 0), q[1], "starts at p2")
+    assert_eq(spline_point_catmull_rom(q[0], q[1], q[2], q[3], 1), q[2], "ends at p3")
+
+    // A uniform B-spline over four collinear evenly spaced points starts at their weighted middle.
+    val s = spline_point_basis(Vector2(0, 0), Vector2(6, 0), Vector2(12, 0), Vector2(18, 0), 0)
+    assert_eq(s, Vector2(6, 0), "basis: (p1 + 4 p2 + p3) / 6")
+
+@test
+random_numbers_repeat_from_a_seed()
+    set_random_seed(42)
+    val a = [random_value(1, 1000), random_value(1, 1000), random_value(1, 1000)]
+    set_random_seed(42)
+    val b = [random_value(1, 1000), random_value(1, 1000), random_value(1, 1000)]
+    assert_eq(a, b, "the same seed, the same numbers")
+    for v in a do assert(v >= 1 && v <= 1000, "in range")
+    assert_eq(random_value(7, 7), 7, "a one-value range")
+
+    val seq = random_sequence(10, 1, 10)
+    assert_eq(seq.len(), 10usize, "ten values")
+    var seen = [false; 11]
+    for v in seq.view()
+        assert(v >= 1 && v <= 10, "in range")
+        assert(!seen[v], "distinct")
+        seen[v] = true
+    assert_eq(random_sequence(11, 1, 10).len(), 0usize, "more than the range holds is refused")

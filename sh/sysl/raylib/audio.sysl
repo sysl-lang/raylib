@@ -1,0 +1,241 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.cstring
+import sysl.buf.{Buf, buf}
+import sysl.slices.as_ptr
+
+// raylib's `raudio`: waves in memory, and sounds, music and streams on the audio device.
+//
+// **A `Wave` is samples in memory and needs no device**, so loading, converting, cropping and
+// saving one works anywhere, the tests included. **A `Sound`, a `Music` and an `AudioStream` play
+// on the device**, so they are loaded through the `AudioDevice` and keep it open, as textures keep
+// the window open.
+
+// A function raylib calls on its audio thread with a buffer of `frames` frames — a stream's source,
+// or a processor that rewrites what is about to play. It carries no context, so it is a named
+// function rather than a closure: `stream.set_callback(&fill)`.
+type AudioCallback = c.AudioCallback
+
+// ## The device
+
+struct AudioDevice
+    private open: bool
+
+impl Drop for AudioDevice
+    drop(self) = if self.open then c.CloseAudioDevice()
+
+// Open the default audio device; `None` where there is none or it would not open.
+init_audio_device() -> Option[&AudioDevice]
+    c.InitAudioDevice()
+    if c.IsAudioDeviceReady() then Some(AudioDevice(true)) else None
+
+is_audio_device_ready() -> bool = c.IsAudioDeviceReady()
+
+// `0..1`, applied to everything.
+set_master_volume(volume: f32) = c.SetMasterVolume(volume)
+master_volume() -> f32 = c.GetMasterVolume()
+
+// The buffer size, in frames, of every stream loaded after this.
+set_audio_stream_buffer_size_default(frames: i32) = c.SetAudioStreamBufferSizeDefault(frames)
+
+// A processor over everything the device mixes, as 32-bit float stereo frames.
+attach_audio_mixed_processor(processor: AudioCallback) = c.AttachAudioMixedProcessor(processor)
+detach_audio_mixed_processor(processor: AudioCallback) = c.DetachAudioMixedProcessor(processor)
+
+// ## Waves
+
+struct Wave
+    raw: c.Wave
+
+impl Drop for Wave
+    drop(self) = c.UnloadWave(self.raw)
+
+private adopt_wave(raw: c.Wave) -> Option[&Wave] = if c.IsWaveValid(raw) then Some(Wave(raw)) else None
+
+// From a WAV, OGG, MP3, FLAC, QOA or XM/MOD file — whichever raylib was built with.
+load_wave(file: string) -> Option[&Wave]
+    val f = cstring(file)
+    adopt_wave(c.LoadWave(f.ptr))
+
+// From a file's bytes; `file_type` is its extension with the dot, `".wav"`.
+load_wave_from_memory(file_type: string, data: []const u8) -> Option[&Wave]
+    val t = cstring(file_type)
+    adopt_wave(c.LoadWaveFromMemory(t.ptr, as_ptr(data), i32(data.len)))
+
+impl Wave
+    frame_count(&self) -> u32 = self.raw.frameCount
+    sample_rate(&self) -> u32 = self.raw.sampleRate
+
+    // Bits per sample: 8, 16 or 32 (float).
+    sample_size(&self) -> u32 = self.raw.sampleSize
+    channels(&self) -> u32 = self.raw.channels
+
+    copy(&self) -> Option[&Wave] = adopt_wave(c.WaveCopy(self.raw))
+
+    // Keep frames `first..last`, in place.
+    crop(&self, first: i32, last: i32) = c.WaveCrop(&self.raw, first, last)
+
+    // Resample and convert, in place.
+    convert(&self, sample_rate: i32, sample_size: i32, channels: i32) = c.WaveFormat(&self.raw, sample_rate, sample_size, channels)
+
+    // Every sample as a float in `-1..1`, the channels interleaved.
+    samples(&self) -> Buf[f32]
+        var out: Buf[f32] = buf()
+        val p = c.LoadWaveSamples(self.raw)
+        if p == null then return out
+        for s in p[0..<self.raw.frameCount * self.raw.channels] do out.push(s)
+        c.UnloadWaveSamples(p)
+        out
+
+    // To a `.wav` or `.qoa` file, by its extension.
+    export(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportWave(self.raw, f.ptr)
+
+    export_as_code(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportWaveAsCode(self.raw, f.ptr)
+
+// ## Sounds — a whole sound in memory, played from the start
+
+struct Sound
+    raw: c.Sound
+    private device: &AudioDevice
+
+    // The sound this one is an alias of; an alias shares its samples and frees only itself.
+    private source: Option[&Sound]
+
+impl Drop for Sound
+    drop(self) = if self.source.is_some() then c.UnloadSoundAlias(self.raw) else c.UnloadSound(self.raw)
+
+// ## Music — streamed from its file while it plays
+
+struct Music
+    raw: c.Music
+
+    // The file's bytes for music loaded from memory, which raylib decodes from as it plays.
+    private data: Buf[u8]
+    private device: &AudioDevice
+
+impl Drop for Music
+    drop(self) = c.UnloadMusicStream(self.raw)
+
+// ## Streams — samples the program supplies as they are needed
+
+struct AudioStream
+    raw: c.AudioStream
+    private device: &AudioDevice
+
+impl Drop for AudioStream
+    drop(self) = c.UnloadAudioStream(self.raw)
+
+impl AudioDevice
+    load_sound(&self, file: string) -> Option[&Sound]
+        val f = cstring(file)
+        self.adopt_sound(c.LoadSound(f.ptr), None)
+
+    load_sound_from_wave(&self, wave: &Wave) -> Option[&Sound] = self.adopt_sound(c.LoadSoundFromWave(wave.raw), None)
+
+    load_music(&self, file: string) -> Option[&Music]
+        val f = cstring(file)
+        val m = c.LoadMusicStream(f.ptr)
+        if c.IsMusicValid(m) then Some(Music(m, buf(), self)) else None
+
+    // From a file's bytes, which the music keeps a copy of while it plays.
+    load_music_from_memory(&self, file_type: string, data: []const u8) -> Option[&Music]
+        val t = cstring(file_type)
+        var copy: Buf[u8] = buf()
+        for b in data do copy.push(b)
+        val m = c.LoadMusicStreamFromMemory(t.ptr, as_ptr(copy.view()), i32(copy.len()))
+        if c.IsMusicValid(m) then Some(Music(m, copy, self)) else None
+
+    // A stream of `sample_size`-bit samples (8, 16 or 32 for float) in `channels` channels.
+    load_audio_stream(&self, sample_rate: u32, sample_size: u32, channels: u32) -> Option[&AudioStream]
+        val s = c.LoadAudioStream(sample_rate, sample_size, channels)
+        if c.IsAudioStreamValid(s) then Some(AudioStream(s, self)) else None
+
+    private adopt_sound(&self, raw: c.Sound, source: Option[&Sound]) -> Option[&Sound] =
+        if c.IsSoundValid(raw) then Some(Sound(raw, self, source)) else None
+
+// The bytes a whole number of frames takes in a stream's format, or `None` for a part frame.
+private frames_of(stream: c.AudioStream, bytes: usize) -> Option[i32]
+    val frame = usize(stream.channels * stream.sampleSize / 8)
+    if frame == 0 || bytes % frame != 0 then None else Some(i32(bytes / frame))
+
+impl Sound
+    // A second sound playing the same samples, so one sound can overlap itself.
+    alias(&self) -> Option[&Sound] = self.device.adopt_sound(c.LoadSoundAlias(self.raw), Some(self))
+
+    frame_count(&self) -> u32 = self.raw.frameCount
+    play(&self) = c.PlaySound(self.raw)
+    stop(&self) = c.StopSound(self.raw)
+    pause(&self) = c.PauseSound(self.raw)
+    resume(&self) = c.ResumeSound(self.raw)
+    is_playing(&self) -> bool = c.IsSoundPlaying(self.raw)
+
+    // `0..1`; 1 is the original pitch; `0` left to `1` right, `0.5` centred.
+    set_volume(&self, volume: f32) = c.SetSoundVolume(self.raw, volume)
+    set_pitch(&self, pitch: f32) = c.SetSoundPitch(self.raw, pitch)
+    set_pan(&self, pan: f32) = c.SetSoundPan(self.raw, pan)
+
+    // Replace the samples from the start, in the sound's own format; `false` for a part frame or
+    // more frames than the sound has.
+    update(&self, data: []const u8) -> bool
+        frames_of(self.raw.stream, data.len) match
+            Some(n) ->
+                if u32(n) > self.raw.frameCount then return false
+                c.UpdateSound(self.raw, as_ptr(data), n)
+                true
+            None -> false
+
+impl Music
+    play(&self) = c.PlayMusicStream(self.raw)
+
+    // Feed the stream; call it every frame while the music plays.
+    update(&self) = c.UpdateMusicStream(self.raw)
+
+    stop(&self) = c.StopMusicStream(self.raw)
+    pause(&self) = c.PauseMusicStream(self.raw)
+    resume(&self) = c.ResumeMusicStream(self.raw)
+    is_playing(&self) -> bool = c.IsMusicStreamPlaying(self.raw)
+
+    // To `seconds` from the start.
+    seek(&self, seconds: f32) = c.SeekMusicStream(self.raw, seconds)
+
+    set_volume(&self, volume: f32) = c.SetMusicVolume(self.raw, volume)
+    set_pitch(&self, pitch: f32) = c.SetMusicPitch(self.raw, pitch)
+    set_pan(&self, pan: f32) = c.SetMusicPan(self.raw, pan)
+
+    // In seconds.
+    length(&self) -> f32 = c.GetMusicTimeLength(self.raw)
+    played(&self) -> f32 = c.GetMusicTimePlayed(self.raw)
+
+    looping(&self) -> bool = self.raw.looping
+    set_looping(&self, on: bool) = self.raw.looping = on
+
+impl AudioStream
+    // Queue samples in the stream's format; `false` for a part frame. raylib takes them only when
+    // `is_processed` says a buffer is free.
+    update(&self, data: []const u8) -> bool
+        frames_of(self.raw, data.len) match
+            Some(n) ->
+                c.UpdateAudioStream(self.raw, as_ptr(data), n)
+                true
+            None -> false
+
+    is_processed(&self) -> bool = c.IsAudioStreamProcessed(self.raw)
+    play(&self) = c.PlayAudioStream(self.raw)
+    pause(&self) = c.PauseAudioStream(self.raw)
+    resume(&self) = c.ResumeAudioStream(self.raw)
+    is_playing(&self) -> bool = c.IsAudioStreamPlaying(self.raw)
+    stop(&self) = c.StopAudioStream(self.raw)
+    set_volume(&self, volume: f32) = c.SetAudioStreamVolume(self.raw, volume)
+    set_pitch(&self, pitch: f32) = c.SetAudioStreamPitch(self.raw, pitch)
+    set_pan(&self, pan: f32) = c.SetAudioStreamPan(self.raw, pan)
+
+    // Have raylib pull samples from `f` instead of `update` pushing them.
+    set_callback(&self, f: AudioCallback) = c.SetAudioStreamCallback(self.raw, f)
+
+    attach_processor(&self, f: AudioCallback) = c.AttachAudioStreamProcessor(self.raw, f)
+    detach_processor(&self, f: AudioCallback) = c.DetachAudioStreamProcessor(self.raw, f)

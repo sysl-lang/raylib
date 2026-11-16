@@ -1,0 +1,208 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.{cstring, from_utf8_lossy}
+import sysl.buf.{Buf, buf}
+import sysl.slices.as_ptr
+import sysl.raw.ptr_cast
+
+// Fonts and text: loading a font, drawing and measuring text, and raylib's codepoint helpers.
+//
+// **A loaded `Font` is a GPU resource** — its glyph atlas is a texture — so it is loaded through the
+// `Window` and keeps it open. `font_default()` is raylib's own font, which raylib loads with the
+// window and frees itself; the handle for it frees nothing.
+//
+// **raylib's string utilities (`TextFormat`, `TextSplit`, `TextToUpper`, `TextFindIndex`…) are not
+// bound here.** They answer pointers into one static buffer that the next call overwrites, and sysl's
+// `string` and `sysl.text` already do each of them; string interpolation is `TextFormat`.
+
+struct Font
+    raw: c.Font
+    private window: Option[&Window]
+
+impl Drop for Font
+    drop(self) = if self.window.is_some() then c.UnloadFont(self.raw)
+
+// raylib's built-in font. It belongs to raylib, which needs an open window to have loaded it.
+font_default() -> &Font = Font(c.GetFontDefault(), None)
+
+// Whether `data` opens with a TrueType (`00 01 00 00`, `true`), OpenType (`OTTO`) or collection
+// (`ttcf`) tag and is at least as long as the table directory's header.
+private looks_like_font(data: []const u8) -> bool
+    if data.len < 12 then return false
+    val tag = data[0..<4]
+    tag == [0u8, 1, 0, 0] || tag == "true".bytes || tag == "OTTO".bytes || tag == "ttcf".bytes
+
+private codepoints_ptr(codepoints: []const i32) -> *i32 = if codepoints.len == 0 then null else as_ptr(codepoints)
+
+impl Window
+    // ### Loading fonts
+
+    // A TTF, OTF, BMFont (`.fnt`) or image font at raylib's default size and character set.
+    load_font(&self, file: string) -> Option[&Font]
+        val f = cstring(file)
+        self.adopt_font(c.LoadFont(f.ptr))
+
+    // At `size` pixels, with the given codepoints, or the 95 printable ASCII ones for an empty list.
+    load_font_ex(&self, file: string, size: i32, codepoints: []const i32 = []) -> Option[&Font]
+        val f = cstring(file)
+        self.adopt_font(c.LoadFontEx(f.ptr, size, codepoints_ptr(codepoints), i32(codepoints.len)))
+
+    // From an image of glyphs separated by `key`-coloured lines, the first being `first_char`.
+    load_font_from_image(&self, image: &Image, key: Color, first_char: i32) -> Option[&Font] =
+        self.adopt_font(c.LoadFontFromImage(image.raw, key, first_char))
+
+    // From a font file's bytes; `file_type` is its extension with the dot, `".ttf"`.
+    load_font_from_memory(&self, file_type: string, data: []const u8, size: i32, codepoints: []const i32 = []) -> Option[&Font]
+        val t = cstring(file_type)
+        if (file_type == ".ttf" || file_type == ".otf") && !looks_like_font(data) then return None
+        self.adopt_font(c.LoadFontFromMemory(t.ptr, as_ptr(data), i32(data.len), size, codepoints_ptr(codepoints), i32(codepoints.len)))
+
+    private adopt_font(&self, raw: c.Font) -> Option[&Font] =
+        if c.IsFontValid(raw) then Some(Font(raw, Some(self))) else None
+
+impl Font
+    base_size(&self) -> i32 = self.raw.baseSize
+    glyph_count(&self) -> i32 = self.raw.glyphCount
+    glyph_padding(&self) -> i32 = self.raw.glyphPadding
+
+    // Where `codepoint` is among the glyphs; raylib answers the `?` glyph's index for a missing one.
+    glyph_index(&self, codepoint: i32) -> i32 = c.GetGlyphIndex(self.raw, codepoint)
+
+    // The glyph's offset and advance, in pixels at `base_size`.
+    glyph_offset(&self, codepoint: i32) -> (i32, i32)
+        val g = c.GetGlyphInfo(self.raw, codepoint)
+        (g.offsetX, g.offsetY)
+
+    glyph_advance(&self, codepoint: i32) -> i32 = c.GetGlyphInfo(self.raw, codepoint).advanceX
+
+    // Where the glyph is in the atlas texture.
+    glyph_atlas_rec(&self, codepoint: i32) -> Rectangle = c.GetGlyphAtlasRec(self.raw, codepoint)
+
+    // The width and height `text` takes.
+    measure(&self, text: string, size: f32, spacing: f32) -> Vector2
+        val t = cstring(text)
+        c.MeasureTextEx(self.raw, t.ptr, size, spacing)
+
+    measure_codepoints(&self, codepoints: []const i32, size: f32, spacing: f32) -> Vector2 =
+        c.MeasureTextCodepoints(self.raw, codepoints_ptr(codepoints), i32(codepoints.len), size, spacing)
+
+    // A C header holding the font, to compile into a program.
+    export_as_code(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportFontAsCode(self.raw, f.ptr)
+
+// ## Drawing text
+
+// The frames per second, in raylib's colours, at `x`, `y`.
+draw_fps(x: i32, y: i32) = c.DrawFPS(x, y)
+
+// In raylib's default font.
+draw_text(text: string, x: i32, y: i32, size: i32, color: Color)
+    val t = cstring(text)
+    c.DrawText(t.ptr, x, y, size, color)
+
+draw_text_ex(font: &Font, text: string, position: Vector2, size: f32, spacing: f32, tint: Color)
+    val t = cstring(text)
+    c.DrawTextEx(font.raw, t.ptr, position, size, spacing, tint)
+
+// Rotated by `rotation` degrees about `origin`.
+draw_text_pro(font: &Font, text: string, position: Vector2, origin: Vector2, rotation: f32, size: f32, spacing: f32, tint: Color)
+    val t = cstring(text)
+    c.DrawTextPro(font.raw, t.ptr, position, origin, rotation, size, spacing, tint)
+
+draw_text_codepoint(font: &Font, codepoint: i32, position: Vector2, size: f32, tint: Color) =
+    c.DrawTextCodepoint(font.raw, codepoint, position, size, tint)
+
+draw_text_codepoints(font: &Font, codepoints: []const i32, position: Vector2, size: f32, spacing: f32, tint: Color) =
+    c.DrawTextCodepoints(font.raw, codepoints_ptr(codepoints), i32(codepoints.len), position, size, spacing, tint)
+
+// The gap between lines of a text with line breaks.
+set_text_line_spacing(spacing: i32) = c.SetTextLineSpacing(spacing)
+
+// The width of `text` in raylib's default font.
+measure_text(text: string, size: i32) -> i32
+    val t = cstring(text)
+    c.MeasureText(t.ptr, size)
+
+// ## Glyphs without a GPU — rasterizing a font into images, and packing an atlas
+
+// A font's glyphs rasterized on the CPU, each with its own image; what an atlas is packed from.
+struct GlyphSet
+    private glyphs: *c.GlyphInfo
+    private count: i32
+
+impl Drop for GlyphSet
+    drop(self) = c.UnloadFontData(self.glyphs, self.count)
+
+// Rasterize a TTF or OTF's glyphs at `size`: the codepoints given, or printable ASCII for none.
+// `type` is `FONT_DEFAULT` (antialiased), `FONT_BITMAP` or `FONT_SDF`.
+//
+// `None` for bytes that do not begin like a TrueType or OpenType file: raylib hands them straight to
+// stb_truetype, which reads table offsets out of the header without checking them against the
+// length, so three bytes of anything read past their end.
+load_font_data(data: []const u8, size: i32, codepoints: []const i32 = [], `type`: i32 = FONT_DEFAULT) -> Option[&GlyphSet]
+    if !looks_like_font(data) then return None
+    var count = 0i32
+    val g = c.LoadFontData(as_ptr(data), i32(data.len), size, codepoints_ptr(codepoints), i32(codepoints.len), `type`, &count)
+    if g == null then None else Some(GlyphSet(g, count))
+
+impl GlyphSet
+    len(&self) -> i32 = self.count
+
+    // The `i`th glyph's codepoint, its offset and advance, and its image's size.
+    codepoint(&self, i: i32) -> i32 = self.glyphs[i].value
+    advance(&self, i: i32) -> i32 = self.glyphs[i].advanceX
+    offset(&self, i: i32) -> (i32, i32) = (self.glyphs[i].offsetX, self.glyphs[i].offsetY)
+    image_size(&self, i: i32) -> (i32, i32) = (self.glyphs[i].image.width, self.glyphs[i].image.height)
+
+    // Every glyph packed into one atlas image, with each glyph's rectangle in it. `pack` is 0 for
+    // raylib's row packer and 1 for skyline.
+    atlas(&self, size: i32, padding: i32, pack: i32 = 0) -> Option[(&Image, Buf[Rectangle])]
+        var recs: *c.Rectangle = null
+        val img = c.GenImageFontAtlas(self.glyphs, &recs, self.count, size, padding, pack)
+        var out: Buf[Rectangle] = buf()
+        if recs != null
+            for r in recs[0..<self.count] do out.push(r)
+            c.MemFree(ptr_cast(recs))
+        adopt_image(img).map(i -> (i, out))
+    end atlas
+
+// ## Codepoints — raylib's UTF-8 reading, where a program wants it to agree with what raylib draws
+
+// How many codepoints `text` holds; an invalid byte counts as one.
+codepoint_count(text: string) -> i32
+    val t = cstring(text)
+    c.GetCodepointCount(t.ptr)
+
+// Every codepoint of `text`, an invalid sequence read as `?` (63), as raylib's drawing reads it.
+load_codepoints(text: string) -> Buf[i32]
+    val t = cstring(text)
+    var count = 0i32
+    var out: Buf[i32] = buf()
+    val p = c.LoadCodepoints(t.ptr, &count)
+    if p == null then return out
+    for cp in p[0..<count] do out.push(cp)
+    c.UnloadCodepoints(p)
+    out
+end load_codepoints
+
+// Codepoints encoded as UTF-8.
+load_utf8(codepoints: []const i32) -> string
+    val p = c.LoadUTF8(codepoints_ptr(codepoints), i32(codepoints.len))
+    val s = text_of(p)
+    c.UnloadUTF8(p)
+    s
+
+// The UTF-8 of one codepoint.
+codepoint_to_utf8(codepoint: i32) -> string
+    var size = 0i32
+    val p = c.CodepointToUTF8(codepoint, &size)
+    from_utf8_lossy(p[0..<size])
+
+// The first codepoint of `text` and how many bytes it took.
+codepoint_next(text: string) -> (i32, i32)
+    val t = cstring(text)
+    var size = 0i32
+    val cp = c.GetCodepointNext(t.ptr, &size)
+    (cp, size)

@@ -1,0 +1,179 @@
+// raymath, declared verbatim: the externs `sysl import-c` wrote for raymath.h.
+//
+//     sysl import-c --module sh.sysl.raylib.c --include-as raymath.h --shim shim.c \
+//         -o raymath.sysl /opt/homebrew/opt/raylib/include/raymath.h
+//
+// **This file is the generator's output with its records taken out**, and that is the one edit.
+// raymath declares `Vector2`, `Vector3`, `Vector4`, `Matrix` and `Quaternion` only where raylib.h
+// has not (`#if !defined(RL_VECTOR2_TYPE)`), so in a program holding both headers they are raylib's
+// own types, declared once in `c.sysl` — and a second sysl declaration here would make two types
+// out of one C type. What remains is the two records raymath alone has and the hundred and
+// forty-six functions.
+//
+// **raymath is a header of `inline` functions, and libraylib exports none of them** (`nm -gU
+// libraylib.dylib` has no `Vector2Add`). C99's plain `inline` emits no symbol; the header's own
+// answer is `RAYMATH_IMPLEMENTATION`, which turns each one into an `extern inline` definition. So
+// `raymath.c` beside this file is that one translation unit, and these externs resolve against it.
+
+module sh.sysl.raylib.c
+
+// `float3` — the three floats `Vector3ToFloatV` answers.
+struct Float3
+    v: [3]f32
+
+// `float16` — the sixteen floats `MatrixToFloatV` answers, in OpenGL's column-major order.
+struct Float16
+    v: [16]f32
+
+extern Clamp(value: f32, min: f32, max: f32) -> f32
+extern Lerp(start: f32, end: f32, amount: f32) -> f32
+extern Normalize(value: f32, start: f32, end: f32) -> f32
+extern Remap(value: f32, inputStart: f32, inputEnd: f32, outputStart: f32, outputEnd: f32) -> f32
+extern Wrap(value: f32, min: f32, max: f32) -> f32
+extern FloatEquals(x: f32, y: f32) -> i32
+extern Vector2Zero() -> Vector2
+extern Vector2One() -> Vector2
+extern Vector2Add(v1: Vector2, v2: Vector2) -> Vector2
+extern Vector2AddValue(v: Vector2, add: f32) -> Vector2
+extern Vector2Subtract(v1: Vector2, v2: Vector2) -> Vector2
+extern Vector2SubtractValue(v: Vector2, sub: f32) -> Vector2
+extern Vector2Length(v: Vector2) -> f32
+extern Vector2LengthSqr(v: Vector2) -> f32
+extern Vector2DotProduct(v1: Vector2, v2: Vector2) -> f32
+extern Vector2CrossProduct(v1: Vector2, v2: Vector2) -> f32
+extern Vector2Distance(v1: Vector2, v2: Vector2) -> f32
+extern Vector2DistanceSqr(v1: Vector2, v2: Vector2) -> f32
+extern Vector2Angle(v1: Vector2, v2: Vector2) -> f32
+extern Vector2LineAngle(start: Vector2, end: Vector2) -> f32
+extern Vector2Scale(v: Vector2, scale: f32) -> Vector2
+extern Vector2Multiply(v1: Vector2, v2: Vector2) -> Vector2
+extern Vector2Negate(v: Vector2) -> Vector2
+extern Vector2Divide(v1: Vector2, v2: Vector2) -> Vector2
+extern Vector2Normalize(v: Vector2) -> Vector2
+extern Vector2Transform(v: Vector2, mat: Matrix) -> Vector2
+extern Vector2Lerp(v1: Vector2, v2: Vector2, amount: f32) -> Vector2
+extern Vector2Reflect(v: Vector2, normal: Vector2) -> Vector2
+extern Vector2Min(v1: Vector2, v2: Vector2) -> Vector2
+extern Vector2Max(v1: Vector2, v2: Vector2) -> Vector2
+extern Vector2Rotate(v: Vector2, angle: f32) -> Vector2
+extern Vector2MoveTowards(v: Vector2, target: Vector2, maxDistance: f32) -> Vector2
+extern Vector2Invert(v: Vector2) -> Vector2
+extern Vector2Clamp(v: Vector2, min: Vector2, max: Vector2) -> Vector2
+extern Vector2ClampValue(v: Vector2, min: f32, max: f32) -> Vector2
+extern Vector2Equals(p: Vector2, q: Vector2) -> i32
+extern Vector2Refract(v: Vector2, n: Vector2, r: f32) -> Vector2
+extern Vector3Zero() -> Vector3
+extern Vector3One() -> Vector3
+extern Vector3Add(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3AddValue(v: Vector3, add: f32) -> Vector3
+extern Vector3Subtract(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3SubtractValue(v: Vector3, sub: f32) -> Vector3
+extern Vector3Scale(v: Vector3, scalar: f32) -> Vector3
+extern Vector3Multiply(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3CrossProduct(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3Perpendicular(v: Vector3) -> Vector3
+extern Vector3Length(v: Vector3) -> f32
+extern Vector3LengthSqr(v: Vector3) -> f32
+extern Vector3DotProduct(v1: Vector3, v2: Vector3) -> f32
+extern Vector3Distance(v1: Vector3, v2: Vector3) -> f32
+extern Vector3DistanceSqr(v1: Vector3, v2: Vector3) -> f32
+extern Vector3Angle(v1: Vector3, v2: Vector3) -> f32
+extern Vector3Negate(v: Vector3) -> Vector3
+extern Vector3Divide(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3Normalize(v: Vector3) -> Vector3
+extern Vector3Project(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3Reject(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3OrthoNormalize(v1: *Vector3, v2: *Vector3)
+extern Vector3Transform(v: Vector3, mat: Matrix) -> Vector3
+extern Vector3RotateByQuaternion(v: Vector3, q: Quaternion) -> Vector3
+extern Vector3RotateByAxisAngle(v: Vector3, axis: Vector3, angle: f32) -> Vector3
+extern Vector3MoveTowards(v: Vector3, target: Vector3, maxDistance: f32) -> Vector3
+extern Vector3Lerp(v1: Vector3, v2: Vector3, amount: f32) -> Vector3
+extern Vector3CubicHermite(v1: Vector3, tangent1: Vector3, v2: Vector3, tangent2: Vector3, amount: f32) -> Vector3
+extern Vector3Reflect(v: Vector3, normal: Vector3) -> Vector3
+extern Vector3Min(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3Max(v1: Vector3, v2: Vector3) -> Vector3
+extern Vector3Barycenter(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3
+extern Vector3Unproject(source: Vector3, projection: Matrix, view: Matrix) -> Vector3
+extern Vector3ToFloatV(v: Vector3) -> Float3
+extern Vector3Invert(v: Vector3) -> Vector3
+extern Vector3Clamp(v: Vector3, min: Vector3, max: Vector3) -> Vector3
+extern Vector3ClampValue(v: Vector3, min: f32, max: f32) -> Vector3
+extern Vector3Equals(p: Vector3, q: Vector3) -> i32
+extern Vector3Refract(v: Vector3, n: Vector3, r: f32) -> Vector3
+extern Vector4Zero() -> Vector4
+extern Vector4One() -> Vector4
+extern Vector4Add(v1: Vector4, v2: Vector4) -> Vector4
+extern Vector4AddValue(v: Vector4, add: f32) -> Vector4
+extern Vector4Subtract(v1: Vector4, v2: Vector4) -> Vector4
+extern Vector4SubtractValue(v: Vector4, add: f32) -> Vector4
+extern Vector4Length(v: Vector4) -> f32
+extern Vector4LengthSqr(v: Vector4) -> f32
+extern Vector4DotProduct(v1: Vector4, v2: Vector4) -> f32
+extern Vector4Distance(v1: Vector4, v2: Vector4) -> f32
+extern Vector4DistanceSqr(v1: Vector4, v2: Vector4) -> f32
+extern Vector4Scale(v: Vector4, scale: f32) -> Vector4
+extern Vector4Multiply(v1: Vector4, v2: Vector4) -> Vector4
+extern Vector4Negate(v: Vector4) -> Vector4
+extern Vector4Divide(v1: Vector4, v2: Vector4) -> Vector4
+extern Vector4Normalize(v: Vector4) -> Vector4
+extern Vector4Min(v1: Vector4, v2: Vector4) -> Vector4
+extern Vector4Max(v1: Vector4, v2: Vector4) -> Vector4
+extern Vector4Lerp(v1: Vector4, v2: Vector4, amount: f32) -> Vector4
+extern Vector4MoveTowards(v: Vector4, target: Vector4, maxDistance: f32) -> Vector4
+extern Vector4Invert(v: Vector4) -> Vector4
+extern Vector4Equals(p: Vector4, q: Vector4) -> i32
+extern MatrixDeterminant(mat: Matrix) -> f32
+extern MatrixTrace(mat: Matrix) -> f32
+extern MatrixTranspose(mat: Matrix) -> Matrix
+extern MatrixInvert(mat: Matrix) -> Matrix
+extern MatrixIdentity() -> Matrix
+extern MatrixAdd(left: Matrix, right: Matrix) -> Matrix
+extern MatrixSubtract(left: Matrix, right: Matrix) -> Matrix
+extern MatrixMultiply(left: Matrix, right: Matrix) -> Matrix
+extern MatrixMultiplyValue(left: Matrix, value: f32) -> Matrix
+extern MatrixTranslate(x: f32, y: f32, z: f32) -> Matrix
+extern MatrixRotate(axis: Vector3, angle: f32) -> Matrix
+extern MatrixRotateX(angle: f32) -> Matrix
+extern MatrixRotateY(angle: f32) -> Matrix
+extern MatrixRotateZ(angle: f32) -> Matrix
+extern MatrixRotateXYZ(angle: Vector3) -> Matrix
+extern MatrixRotateZYX(angle: Vector3) -> Matrix
+extern MatrixScale(x: f32, y: f32, z: f32) -> Matrix
+extern MatrixFrustum(left: f64, right: f64, bottom: f64, top: f64, nearPlane: f64, farPlane: f64) -> Matrix
+extern MatrixPerspective(fovY: f64, aspect: f64, nearPlane: f64, farPlane: f64) -> Matrix
+extern MatrixOrtho(left: f64, right: f64, bottom: f64, top: f64, nearPlane: f64, farPlane: f64) -> Matrix
+extern MatrixLookAt(eye: Vector3, target: Vector3, up: Vector3) -> Matrix
+extern MatrixToFloatV(mat: Matrix) -> Float16
+extern QuaternionAdd(q1: Quaternion, q2: Quaternion) -> Quaternion
+extern QuaternionAddValue(q: Quaternion, add: f32) -> Quaternion
+extern QuaternionSubtract(q1: Quaternion, q2: Quaternion) -> Quaternion
+extern QuaternionSubtractValue(q: Quaternion, sub: f32) -> Quaternion
+extern QuaternionIdentity() -> Quaternion
+extern QuaternionLength(q: Quaternion) -> f32
+extern QuaternionNormalize(q: Quaternion) -> Quaternion
+extern QuaternionInvert(q: Quaternion) -> Quaternion
+extern QuaternionMultiply(q1: Quaternion, q2: Quaternion) -> Quaternion
+extern QuaternionScale(q: Quaternion, mul: f32) -> Quaternion
+extern QuaternionDivide(q1: Quaternion, q2: Quaternion) -> Quaternion
+extern QuaternionLerp(q1: Quaternion, q2: Quaternion, amount: f32) -> Quaternion
+extern QuaternionNlerp(q1: Quaternion, q2: Quaternion, amount: f32) -> Quaternion
+extern QuaternionSlerp(q1: Quaternion, q2: Quaternion, amount: f32) -> Quaternion
+extern QuaternionCubicHermiteSpline(q1: Quaternion, outTangent1: Quaternion, q2: Quaternion, inTangent2: Quaternion, t: f32) -> Quaternion
+extern QuaternionFromVector3ToVector3(from: Vector3, to: Vector3) -> Quaternion
+extern QuaternionFromMatrix(mat: Matrix) -> Quaternion
+extern QuaternionToMatrix(q: Quaternion) -> Matrix
+extern QuaternionFromAxisAngle(axis: Vector3, angle: f32) -> Quaternion
+extern QuaternionToAxisAngle(q: Quaternion, outAxis: *Vector3, outAngle: *f32)
+extern QuaternionFromEuler(pitch: f32, yaw: f32, roll: f32) -> Quaternion
+extern QuaternionToEuler(q: Quaternion) -> Vector3
+extern QuaternionTransform(q: Quaternion, mat: Matrix) -> Quaternion
+extern QuaternionEquals(p: Quaternion, q: Quaternion) -> i32
+extern MatrixCompose(translation: Vector3, rotation: Quaternion, scale: Vector3) -> Matrix
+extern MatrixDecompose(mat: Matrix, translation: *Vector3, rotation: *Quaternion, scale: *Vector3)
+
+// Not generated:
+//
+// - RMAPI: not a constant expression C can evaluate
+// - MatrixToFloat: a function-like macro whose parameters ('mat') no function it calls gives a type
+// - Vector3ToFloat: a function-like macro whose parameters ('vec') no function it calls gives a type

@@ -1,0 +1,50 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.{cstring, from_cstring}
+
+// raylib's log, routed to a sysl closure.
+//
+// **raylib calls its log callback with a `printf` format and a `va_list`**, not with text, so the one
+// exported trampoline below formats the message with the C library's own `vsnprintf` — the walk is
+// C's, received as C passes one — and hands the closure a finished `string`. raylib keeps one
+// callback and gives it no user data, so the closure this module holds is the one place it can
+// live: a second `on_log` replaces the first, and `default_log` gives raylib its own printing back.
+
+@needs(os)
+private extern vsnprintf(buf: *u8, n: usize, format: *u8, ap: va_list) -> i32
+
+private var handler: Option[&Fn(i32, string) -> unit] = None
+
+@export("sysl_raylib_log")
+private relay(level: i32, format: *u8, ap: va_list)
+    handler match
+        Some(f) ->
+            var buf = [0u8; 1024]
+            vsnprintf(&buf[0], 1024, format, &ap)
+            f(level, from_cstring(&buf[0]).unwrap_or(""))
+        None -> ()
+
+// Hand every message raylib logs, at or above the level `set_trace_log_level` set, to `f` instead
+// of printing it: the level (`LOG_INFO`, `LOG_WARNING`…) and the formatted text, without raylib's
+// `INFO: ` prefix. Messages longer than 1023 bytes are cut there.
+on_log(f: &Fn(i32, string) -> unit)
+    handler = Some(f)
+    c.SetTraceLogCallback(&relay)
+
+// Give raylib its own logging back, printed to standard output with the level as a prefix.
+default_log()
+    handler = None
+    c.SetTraceLogCallback(null)
+
+// Log `text` through raylib at `level`, so it goes wherever raylib's own messages go — the closure
+// `on_log` set, or standard output. The text is passed as an argument to a `%s`, never as the
+// format, so a `%` in it is printed rather than read.
+trace_log(level: i32, text: string)
+    val t = cstring(text)
+    val f = cstring("%s")
+    c.TraceLog(level, f.ptr, t.ptr)
+
+// Show only messages at `level` or above; `LOG_NONE` silences raylib entirely, which is what a
+// program wants once it stops being interesting that a texture loaded.
+set_trace_log_level(level: i32) = c.SetTraceLogLevel(level)

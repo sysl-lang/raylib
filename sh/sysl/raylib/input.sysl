@@ -1,0 +1,111 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.cstring
+
+// Keyboard, gamepads, mouse, touch and gestures. raylib reads them once a frame, in
+// `end_drawing`, so every answer here is about the frame just finished.
+
+// ## Keyboard — keys are `KEY_*`
+
+// Went down this frame.
+is_key_pressed(key: i32) -> bool = c.IsKeyPressed(key)
+
+// Repeated by the system's key repeat this frame.
+is_key_pressed_repeat(key: i32) -> bool = c.IsKeyPressedRepeat(key)
+
+is_key_down(key: i32) -> bool = c.IsKeyDown(key)
+is_key_released(key: i32) -> bool = c.IsKeyReleased(key)
+is_key_up(key: i32) -> bool = c.IsKeyUp(key)
+
+// The next key pressed this frame, from a queue; `None` once it is empty.
+key_pressed() -> Option[i32]
+    val k = c.GetKeyPressed()
+    if k == 0 then None else Some(k)
+
+// The next character typed this frame, as a codepoint; `None` once the queue is empty.
+char_pressed() -> Option[i32]
+    val ch = c.GetCharPressed()
+    if ch == 0 then None else Some(ch)
+
+// The name of the key in the current keyboard layout.
+key_name(key: i32) -> string = text_of(c.GetKeyName(key))
+
+// The key that makes `window_should_close` answer true; `KEY_NULL` for none.
+set_exit_key(key: i32) = c.SetExitKey(key)
+
+// ## Gamepads — buttons are `GAMEPAD_BUTTON_*`, axes `GAMEPAD_AXIS_*`
+
+is_gamepad_available(gamepad: i32) -> bool = c.IsGamepadAvailable(gamepad)
+gamepad_name(gamepad: i32) -> string = text_of(c.GetGamepadName(gamepad))
+is_gamepad_button_pressed(gamepad: i32, button: i32) -> bool = c.IsGamepadButtonPressed(gamepad, button)
+is_gamepad_button_down(gamepad: i32, button: i32) -> bool = c.IsGamepadButtonDown(gamepad, button)
+is_gamepad_button_released(gamepad: i32, button: i32) -> bool = c.IsGamepadButtonReleased(gamepad, button)
+is_gamepad_button_up(gamepad: i32, button: i32) -> bool = c.IsGamepadButtonUp(gamepad, button)
+
+// The last button pressed on any gamepad.
+gamepad_button_pressed() -> i32 = c.GetGamepadButtonPressed()
+
+gamepad_axis_count(gamepad: i32) -> i32 = c.GetGamepadAxisCount(gamepad)
+
+// `-1..1`, or `0..1` for a trigger.
+gamepad_axis_movement(gamepad: i32, axis: i32) -> f32 = c.GetGamepadAxisMovement(gamepad, axis)
+
+// SDL's gamecontrollerdb format; answers how many mappings were taken.
+set_gamepad_mappings(mappings: string) -> i32
+    val m = cstring(mappings)
+    c.SetGamepadMappings(m.ptr)
+
+// Both motors at `0..1` for `duration` seconds.
+set_gamepad_vibration(gamepad: i32, left: f32, right: f32, duration: f32) = c.SetGamepadVibration(gamepad, left, right, duration)
+
+// ## Mouse — buttons are `MOUSE_BUTTON_*`
+
+is_mouse_button_pressed(button: i32) -> bool = c.IsMouseButtonPressed(button)
+is_mouse_button_down(button: i32) -> bool = c.IsMouseButtonDown(button)
+is_mouse_button_released(button: i32) -> bool = c.IsMouseButtonReleased(button)
+is_mouse_button_up(button: i32) -> bool = c.IsMouseButtonUp(button)
+mouse_x() -> i32 = c.GetMouseX()
+mouse_y() -> i32 = c.GetMouseY()
+mouse_position() -> Vector2 = c.GetMousePosition()
+
+// How far the mouse moved this frame.
+mouse_delta() -> Vector2 = c.GetMouseDelta()
+
+set_mouse_position(x: i32, y: i32) = c.SetMousePosition(x, y)
+
+// Applied to every position raylib reports: subtract the offset, multiply by the scale.
+set_mouse_offset(x: i32, y: i32) = c.SetMouseOffset(x, y)
+set_mouse_scale(x: f32, y: f32) = c.SetMouseScale(x, y)
+
+// The wheel's movement this frame, the larger of its two axes, and both.
+mouse_wheel_move() -> f32 = c.GetMouseWheelMove()
+mouse_wheel_move_v() -> Vector2 = c.GetMouseWheelMoveV()
+
+// `MOUSE_CURSOR_*`.
+set_mouse_cursor(cursor: i32) = c.SetMouseCursor(cursor)
+
+// ## Touch
+
+touch_x() -> i32 = c.GetTouchX()
+touch_y() -> i32 = c.GetTouchY()
+touch_position(index: i32) -> Vector2 = c.GetTouchPosition(index)
+touch_point_id(index: i32) -> i32 = c.GetTouchPointId(index)
+touch_point_count() -> i32 = c.GetTouchPointCount()
+
+// ## Gestures — `GESTURE_*`, a mask
+
+set_gestures_enabled(flags: u32) = c.SetGesturesEnabled(flags)
+is_gesture_detected(gesture: u32) -> bool = c.IsGestureDetected(gesture)
+
+// The gesture this frame, `GESTURE_NONE` for none.
+gesture_detected() -> u32 = u32(c.GetGestureDetected())
+
+// Seconds a hold has lasted.
+gesture_hold_duration() -> f32 = c.GetGestureHoldDuration()
+gesture_drag_vector() -> Vector2 = c.GetGestureDragVector()
+
+// Degrees.
+gesture_drag_angle() -> f32 = c.GetGestureDragAngle()
+gesture_pinch_vector() -> Vector2 = c.GetGesturePinchVector()
+gesture_pinch_angle() -> f32 = c.GetGesturePinchAngle()

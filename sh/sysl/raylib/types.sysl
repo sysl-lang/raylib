@@ -1,0 +1,29 @@
+// The value records an application builds and passes, named from this module.
+//
+// **They are declared in `sh.sysl.raylib.c`, because `c`'s own signatures take them, and named here
+// as transparent aliases** — a second spelling rather than a second type, so a `Vector2` built here
+// goes straight into a `c` call. What carries raylib's handles (an `Image`, a `Texture`, a `Font`,
+// a `Sound`) is not here: those are types of this module that own what they point at.
+
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+
+type Vector2 = c.Vector2
+type Vector3 = c.Vector3
+type Vector4 = c.Vector4
+type Quaternion = c.Quaternion
+type Matrix = c.Matrix
+type Color = c.Color
+type Rectangle = c.Rectangle
+type Camera2D = c.Camera2D
+type Camera3D = c.Camera3D
+type Camera = c.Camera3D
+type Ray = c.Ray
+type RayCollision = c.RayCollision
+type BoundingBox = c.BoundingBox
+type NPatchInfo = c.NPatchInfo
+type Transform = c.Transform
+type VrDeviceInfo = c.VrDeviceInfo
+type VrStereoConfig = c.VrStereoConfig
+type AutomationEvent = c.AutomationEvent

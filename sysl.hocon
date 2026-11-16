@@ -1,0 +1,38 @@
+// raylib — a window, 2D and 3D drawing, textures, text, audio and input in one small C library,
+// bound to the copy the machine has, with raymath as sysl operators and methods.
+//
+// This is the block a consumer writes to reach this package:
+//
+//     dependencies {
+//       raylib { git = "github.com/sysl-lang/raylib", version = "0.1.0" }
+//     }
+//
+// **raylib has to be installed, and so do its headers.** Nothing is vendored: raylib draws through
+// OpenGL and opens its window through GLFW, which is a desktop and a GPU, not a board.
+//
+//     brew install raylib                    # macOS
+//     sudo apt install libraylib-dev         # Debian / Ubuntu (or build it; it ships raylib.pc)
+
+package {
+  name    = "raylib"
+  version = "0.1.0"
+
+  // The compiler this was written and tested against. `sysl import-c` wrote `c/c.sysl`, and the
+  // `@assert`s it emits over every record are checked by this release's layout.
+  sysl = "0.11.5"
+}
+
+// **`posix`, because raylib is a hosted library**: it opens a window, a GL context, an audio
+// device and files. **`heap`, because the binding allocates**: a C string copied for every call that
+// takes text, and the handle every `&T` sits behind.
+requires {
+  heap  = true
+  posix = true
+
+  // `sh.sysl.raylib.c` asks the C compiler for raylib's constants and record layouts, and
+  // `raymath.c` beside it is compiled against raylib.h, so the headers are read at build time as
+  // well as the library at link time. raylib ships a `raylib.pc` wherever it is installed from.
+  pkg_config {
+    raylib = "raylib — `brew install raylib` on macOS, Debian's libraylib-dev, and pkg-config finds it either way"
+  }
+}

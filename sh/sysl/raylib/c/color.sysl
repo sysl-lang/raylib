@@ -1,0 +1,36 @@
+// raylib's colour arithmetic, as methods on `Color`.
+//
+// Written here rather than in the pleasant module for the reason `math.sysl` gives: members are
+// added beside the type's own declaration, and `sh.sysl.raylib.Color` is an alias of this one.
+
+module sh.sysl.raylib.c
+
+impl Color
+    // The same colour at `alpha` (`0..1`) opacity.
+    fade(self, alpha: f32) -> Color = Fade(self, alpha)
+
+    // `0xRRGGBBAA`, as raylib packs it into an `int`.
+    to_int(self) -> i32 = ColorToInt(self)
+
+    // The four channels in `0..1`.
+    normalize(self) -> Vector4 = ColorNormalize(self)
+
+    // Hue in degrees, saturation and value in `0..1`, as `x`, `y` and `z`.
+    to_hsv(self) -> Vector3 = ColorToHSV(self)
+
+    // Multiplied channel by channel with `tint`.
+    tint(self, tint: Color) -> Color = ColorTint(self, tint)
+
+    // `factor` from -1 (black) through 0 (unchanged) to 1 (white).
+    brightness(self, factor: f32) -> Color = ColorBrightness(self, factor)
+
+    // `contrast` from -1 to 1.
+    contrast(self, contrast: f32) -> Color = ColorContrast(self, contrast)
+
+    // The same colour with its alpha set to `alpha` (`0..1`).
+    alpha(self, alpha: f32) -> Color = ColorAlpha(self, alpha)
+
+    // `src`, tinted, blended over this colour.
+    alpha_blend(self, src: Color, tint: Color) -> Color = ColorAlphaBlend(self, src, tint)
+
+    lerp(self, o: Color, t: f32) -> Color = ColorLerp(self, o, t)

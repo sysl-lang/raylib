@@ -1,0 +1,75 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+
+// raymath's free functions: the scalar helpers, and the constructors of matrices and quaternions.
+// The operators and the methods on `Vector2`, `Vector3`, `Vector4`/`Quaternion` and `Matrix` are
+// in `c/math.sysl`, beside the records' declarations; this file is what has no receiver.
+//
+// `Vector2Zero`, `Vector3One` and the like are not bound: `Vector2(0, 0)` says it.
+
+// ## Scalars
+
+// `value` limited to `lo..hi`.
+clamp(value: f32, lo: f32, hi: f32) -> f32 = c.Clamp(value, lo, hi)
+
+// `a + (b - a) * t`.
+lerp(a: f32, b: f32, t: f32) -> f32 = c.Lerp(a, b, t)
+
+// Where `value` lies between `start` and `end`, as a fraction.
+normalize(value: f32, start: f32, end: f32) -> f32 = c.Normalize(value, start, end)
+
+// `value` carried from the range `in_start..in_end` to `out_start..out_end`.
+remap(value: f32, in_start: f32, in_end: f32, out_start: f32, out_end: f32) -> f32 = c.Remap(value, in_start, in_end, out_start, out_end)
+
+// `value` wrapped into `lo..hi`, as an angle wraps.
+wrap(value: f32, lo: f32, hi: f32) -> f32 = c.Wrap(value, lo, hi)
+
+// Equal within raymath's tolerance, scaled to the operands' size.
+float_equals(a: f32, b: f32) -> bool = c.FloatEquals(a, b) != 0
+
+// ## Matrices
+
+matrix_identity() -> Matrix = c.MatrixIdentity()
+matrix_translate(x: f32, y: f32, z: f32) -> Matrix = c.MatrixTranslate(x, y, z)
+
+// A rotation of `angle` radians about `axis`.
+matrix_rotate(axis: Vector3, angle: f32) -> Matrix = c.MatrixRotate(axis, angle)
+
+matrix_rotate_x(angle: f32) -> Matrix = c.MatrixRotateX(angle)
+matrix_rotate_y(angle: f32) -> Matrix = c.MatrixRotateY(angle)
+matrix_rotate_z(angle: f32) -> Matrix = c.MatrixRotateZ(angle)
+
+// Rotations about x, then y, then z, the angles in radians.
+matrix_rotate_xyz(angles: Vector3) -> Matrix = c.MatrixRotateXYZ(angles)
+matrix_rotate_zyx(angles: Vector3) -> Matrix = c.MatrixRotateZYX(angles)
+
+matrix_scale(x: f32, y: f32, z: f32) -> Matrix = c.MatrixScale(x, y, z)
+
+matrix_frustum(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) -> Matrix =
+    c.MatrixFrustum(left, right, bottom, top, near, far)
+
+// A perspective projection; `fov_y` in radians.
+matrix_perspective(fov_y: f64, aspect: f64, near: f64, far: f64) -> Matrix = c.MatrixPerspective(fov_y, aspect, near, far)
+
+matrix_ortho(left: f64, right: f64, bottom: f64, top: f64, near: f64, far: f64) -> Matrix =
+    c.MatrixOrtho(left, right, bottom, top, near, far)
+
+// The view matrix of an eye at `eye` looking at `target`.
+matrix_look_at(eye: Vector3, target: Vector3, up: Vector3) -> Matrix = c.MatrixLookAt(eye, target, up)
+
+// Translation, rotation and scale composed into one matrix — `decompose` is the reverse.
+matrix_compose(translation: Vector3, rotation: Quaternion, scale: Vector3) -> Matrix = c.MatrixCompose(translation, rotation, scale)
+
+// ## Quaternions
+
+quat_identity() -> Quaternion = c.QuaternionIdentity()
+
+// The rotation carrying the direction `from` onto `to`.
+quat_from_vectors(from: Vector3, to: Vector3) -> Quaternion = c.QuaternionFromVector3ToVector3(from, to)
+
+quat_from_matrix(m: Matrix) -> Quaternion = c.QuaternionFromMatrix(m)
+quat_from_axis_angle(axis: Vector3, angle: f32) -> Quaternion = c.QuaternionFromAxisAngle(axis, angle)
+
+// From pitch, yaw and roll in radians.
+quat_from_euler(pitch: f32, yaw: f32, roll: f32) -> Quaternion = c.QuaternionFromEuler(pitch, yaw, roll)

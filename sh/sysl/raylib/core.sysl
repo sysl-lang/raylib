@@ -1,0 +1,240 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.{cstring, from_cstring}
+import sysl.buf.{Buf, buf}
+
+// The window, the frame, time, and the rest of raylib's `rcore` that is not input or files.
+//
+// **raylib is one window and one GL context, kept in the library's own globals**, so almost every
+// call here is a free function, as it is in C. The one handle is `Window`: `init_window` answers it,
+// and dropping the last reference to it closes the window. **Everything that lives on the GPU — a
+// texture, a render texture, a shader, a font, a mesh, a model — is loaded through the window and
+// holds a reference to it**, so the window cannot close while one of them would still have to be
+// unloaded from a context that is gone.
+
+// A C string's text, or `""` for a null one.
+private[raylib] text_of(p: *u8) -> string = if p == null then "" else from_cstring(p).unwrap_or("")
+
+// ## The window
+
+// raylib's window and GL context. It closes when the last reference goes — the program's own and
+// those every GPU resource keeps.
+struct Window
+    private open: bool
+
+impl Drop for Window
+    drop(self) = if self.open then c.CloseWindow()
+
+// Open the window and its GL context. `set_config_flags` before this chooses vsync, MSAA, a
+// resizable window. `None` when raylib could not open one; the reason went to the log.
+init_window(width: i32, height: i32, title: string) -> Option[&Window]
+    val t = cstring(title)
+    c.InitWindow(width, height, t.ptr)
+    if c.IsWindowReady() then Some(Window(true)) else None
+
+// Whether the user asked to close it — the close button, or the exit key (Escape unless
+// `set_exit_key` changed it).
+window_should_close() -> bool = c.WindowShouldClose()
+
+is_window_ready() -> bool = c.IsWindowReady()
+is_window_fullscreen() -> bool = c.IsWindowFullscreen()
+is_window_hidden() -> bool = c.IsWindowHidden()
+is_window_minimized() -> bool = c.IsWindowMinimized()
+is_window_maximized() -> bool = c.IsWindowMaximized()
+is_window_focused() -> bool = c.IsWindowFocused()
+is_window_resized() -> bool = c.IsWindowResized()
+
+// Whether every flag in `flag` (`FLAG_*`) is set on the window.
+is_window_state(flag: u32) -> bool = c.IsWindowState(flag)
+set_window_state(flags: u32) = c.SetWindowState(flags)
+clear_window_state(flags: u32) = c.ClearWindowState(flags)
+
+toggle_fullscreen() = c.ToggleFullscreen()
+toggle_borderless_windowed() = c.ToggleBorderlessWindowed()
+maximize_window() = c.MaximizeWindow()
+minimize_window() = c.MinimizeWindow()
+restore_window() = c.RestoreWindow()
+
+// The window's icon, from an image raylib copies.
+set_window_icon(image: &Image) = c.SetWindowIcon(image.raw)
+
+// Several icons at different sizes; the system picks the one it wants.
+set_window_icons(images: []&Image)
+    var raw: Buf[c.Image] = buf()
+    for i in images do raw.push(i.raw)
+    c.SetWindowIcons(if raw.len() == 0 then null else &raw[0], i32(raw.len()))
+
+set_window_title(title: string)
+    val t = cstring(title)
+    c.SetWindowTitle(t.ptr)
+
+set_window_position(x: i32, y: i32) = c.SetWindowPosition(x, y)
+set_window_monitor(monitor: i32) = c.SetWindowMonitor(monitor)
+set_window_min_size(width: i32, height: i32) = c.SetWindowMinSize(width, height)
+set_window_max_size(width: i32, height: i32) = c.SetWindowMaxSize(width, height)
+set_window_size(width: i32, height: i32) = c.SetWindowSize(width, height)
+
+// `0.0` transparent to `1.0` opaque.
+set_window_opacity(opacity: f32) = c.SetWindowOpacity(opacity)
+set_window_focused() = c.SetWindowFocused()
+
+// The platform's own window: an `NSWindow *`, a GLFW window, an `HWND`.
+get_window_handle() -> *u8 = c.GetWindowHandle()
+
+screen_width() -> i32 = c.GetScreenWidth()
+screen_height() -> i32 = c.GetScreenHeight()
+
+// The framebuffer's size, which differs from the screen's on a high-DPI display.
+render_width() -> i32 = c.GetRenderWidth()
+render_height() -> i32 = c.GetRenderHeight()
+
+monitor_count() -> i32 = c.GetMonitorCount()
+current_monitor() -> i32 = c.GetCurrentMonitor()
+monitor_position(monitor: i32) -> Vector2 = c.GetMonitorPosition(monitor)
+monitor_width(monitor: i32) -> i32 = c.GetMonitorWidth(monitor)
+monitor_height(monitor: i32) -> i32 = c.GetMonitorHeight(monitor)
+
+// In millimetres.
+monitor_physical_width(monitor: i32) -> i32 = c.GetMonitorPhysicalWidth(monitor)
+monitor_physical_height(monitor: i32) -> i32 = c.GetMonitorPhysicalHeight(monitor)
+monitor_refresh_rate(monitor: i32) -> i32 = c.GetMonitorRefreshRate(monitor)
+monitor_name(monitor: i32) -> string = text_of(c.GetMonitorName(monitor))
+
+window_position() -> Vector2 = c.GetWindowPosition()
+window_scale_dpi() -> Vector2 = c.GetWindowScaleDPI()
+
+set_clipboard_text(text: string)
+    val t = cstring(text)
+    c.SetClipboardText(t.ptr)
+
+clipboard_text() -> string = text_of(c.GetClipboardText())
+
+// The image on the clipboard, where there is one and the platform can hand it over.
+clipboard_image() -> Option[&Image] = adopt_image(c.GetClipboardImage())
+
+// Sleep in `end_drawing` until an input event arrives, instead of drawing every frame — for a tool
+// rather than a game.
+enable_event_waiting() = c.EnableEventWaiting()
+disable_event_waiting() = c.DisableEventWaiting()
+
+// ## The cursor
+
+show_cursor() = c.ShowCursor()
+hide_cursor() = c.HideCursor()
+is_cursor_hidden() -> bool = c.IsCursorHidden()
+
+// Unlock the cursor, or lock and hide it for mouse-look.
+enable_cursor() = c.EnableCursor()
+disable_cursor() = c.DisableCursor()
+is_cursor_on_screen() -> bool = c.IsCursorOnScreen()
+
+// ## The frame and its modes
+
+clear_background(color: Color) = c.ClearBackground(color)
+
+// Every frame is drawn between these two; `end_drawing` swaps the buffers, polls input and waits
+// out the rest of the frame `set_target_fps` asked for.
+begin_drawing() = c.BeginDrawing()
+end_drawing() = c.EndDrawing()
+
+begin_mode_2d(camera: Camera2D) = c.BeginMode2D(camera)
+end_mode_2d() = c.EndMode2D()
+begin_mode_3d(camera: Camera3D) = c.BeginMode3D(camera)
+end_mode_3d() = c.EndMode3D()
+
+// Draw into `target` instead of the screen until `end_texture_mode`.
+begin_texture_mode(target: &RenderTexture) = c.BeginTextureMode(target.raw)
+end_texture_mode() = c.EndTextureMode()
+
+begin_shader_mode(shader: &Shader) = c.BeginShaderMode(shader.raw)
+end_shader_mode() = c.EndShaderMode()
+
+// `BLEND_ALPHA`, `BLEND_ADDITIVE`…
+begin_blend_mode(mode: i32) = c.BeginBlendMode(mode)
+end_blend_mode() = c.EndBlendMode()
+
+// Draw only inside the rectangle until `end_scissor_mode`.
+begin_scissor_mode(x: i32, y: i32, width: i32, height: i32) = c.BeginScissorMode(x, y, width, height)
+end_scissor_mode() = c.EndScissorMode()
+
+begin_vr_stereo_mode(config: VrStereoConfig) = c.BeginVrStereoMode(config)
+end_vr_stereo_mode() = c.EndVrStereoMode()
+
+// The stereo projection for a head-mounted display. It holds nothing raylib has to free.
+load_vr_stereo_config(device: VrDeviceInfo) -> VrStereoConfig = c.LoadVrStereoConfig(device)
+
+// ## Screen and world
+
+// The ray from the camera through a point on the screen — what the mouse is over in 3D.
+screen_to_world_ray(position: Vector2, camera: Camera3D) -> Ray = c.GetScreenToWorldRay(position, camera)
+screen_to_world_ray_ex(position: Vector2, camera: Camera3D, width: i32, height: i32) -> Ray =
+    c.GetScreenToWorldRayEx(position, camera, width, height)
+
+world_to_screen(position: Vector3, camera: Camera3D) -> Vector2 = c.GetWorldToScreen(position, camera)
+world_to_screen_ex(position: Vector3, camera: Camera3D, width: i32, height: i32) -> Vector2 =
+    c.GetWorldToScreenEx(position, camera, width, height)
+
+world_to_screen_2d(position: Vector2, camera: Camera2D) -> Vector2 = c.GetWorldToScreen2D(position, camera)
+screen_to_world_2d(position: Vector2, camera: Camera2D) -> Vector2 = c.GetScreenToWorld2D(position, camera)
+
+// The view matrix of a camera.
+camera_matrix(camera: Camera3D) -> Matrix = c.GetCameraMatrix(camera)
+camera_matrix_2d(camera: Camera2D) -> Matrix = c.GetCameraMatrix2D(camera)
+
+// Move a camera the way `mode` (`CAMERA_FREE`, `CAMERA_ORBITAL`, `CAMERA_FIRST_PERSON`…) moves it
+// from this frame's input.
+update_camera(camera: *Camera3D, mode: i32) = c.UpdateCamera(camera, mode)
+
+// Move a camera by an explicit amount: `movement` forward/right/up, `rotation` in degrees as yaw,
+// pitch and roll, and a zoom.
+update_camera_pro(camera: *Camera3D, movement: Vector3, rotation: Vector3, zoom: f32) =
+    c.UpdateCameraPro(camera, movement, rotation, zoom)
+
+// ## Time
+
+set_target_fps(fps: i32) = c.SetTargetFPS(fps)
+
+// Seconds the last frame took: what a frame's motion is multiplied by.
+frame_time() -> f32 = c.GetFrameTime()
+
+// Seconds since `init_window`.
+time() -> f64 = c.GetTime()
+fps() -> i32 = c.GetFPS()
+
+// The pieces of `end_drawing`, for a program that paces its own frames (`SUPPORT_CUSTOM_FRAME_CONTROL`).
+swap_screen_buffer() = c.SwapScreenBuffer()
+poll_input_events() = c.PollInputEvents()
+wait_time(seconds: f64) = c.WaitTime(seconds)
+
+// ## Random numbers — raylib's own generator, which `set_random_seed` makes repeatable
+
+set_random_seed(seed: u32) = c.SetRandomSeed(seed)
+
+// A value in `lo..=hi`, both ends included.
+random_value(lo: i32, hi: i32) -> i32 = c.GetRandomValue(lo, hi)
+
+// `count` distinct values from `lo..=hi`, in random order; empty when the range holds fewer.
+random_sequence(count: u32, lo: i32, hi: i32) -> Buf[i32]
+    var out: Buf[i32] = buf()
+    val p = c.LoadRandomSequence(count, lo, hi)
+    if p == null then return out
+    for v in p[0..<count] do out.push(v)
+    c.UnloadRandomSequence(p)
+    out
+end random_sequence
+
+// ## The rest
+
+// Save the screen to a PNG.
+take_screenshot(file: string)
+    val f = cstring(file)
+    c.TakeScreenshot(f.ptr)
+
+// `FLAG_*`, before `init_window`.
+set_config_flags(flags: u32) = c.SetConfigFlags(flags)
+
+// Open a URL with the system's browser.
+open_url(url: string)
+    val u = cstring(url)
+    c.OpenURL(u.ptr)

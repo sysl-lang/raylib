@@ -1,0 +1,280 @@
+module sh.sysl.raylib
+@tests
+
+import sh.sysl.raylib.c
+
+// raymath through the pleasant layer.
+//
+// **The operators are sysl arithmetic, and each is held to raymath's own function for the same
+// operation** — `a + b` against `Vector2Add(a, b)` — over operands chosen so that a swapped pair
+// of components or a wrong sign shows: no component equals another, and none is zero. The methods
+// call raymath, so they are checked against values worked by hand (a 3-4-5 triangle, a quarter
+// turn) rather than against raymath again.
+
+private near(a: f32, b: f32) -> bool = a - b < 0.0001 && b - a < 0.0001
+private near2(a: Vector2, b: Vector2) -> bool = near(a.x, b.x) && near(a.y, b.y)
+private near3(a: Vector3, b: Vector3) -> bool = near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z)
+
+@test
+vector2_operators_agree_with_raymath()
+    val a = Vector2(3, -7)
+    val b = Vector2(-2, 5)
+    assert_eq(a + b, c.Vector2Add(a, b), "+")
+    assert_eq(a - b, c.Vector2Subtract(a, b), "-")
+    assert_eq(a * b, c.Vector2Multiply(a, b), "componentwise *")
+    assert_eq(a / b, c.Vector2Divide(a, b), "componentwise /")
+    val k = 2.5f32
+    assert_eq(a * k, c.Vector2Scale(a, 2.5), "* scalar")
+    assert_eq(2.5 * a, c.Vector2Scale(a, 2.5), "scalar *")
+    assert_eq(a / k, c.Vector2Scale(a, 0.4), "/ scalar")
+    assert_eq(-a, c.Vector2Negate(a), "unary -")
+    assert_eq(a + b, Vector2(1, -2), "the values themselves")
+
+@test
+vector3_operators_agree_with_raymath()
+    val a = Vector3(3, -7, 11)
+    val b = Vector3(-2, 5, 13)
+    assert_eq(a + b, c.Vector3Add(a, b), "+")
+    assert_eq(a - b, c.Vector3Subtract(a, b), "-")
+    assert_eq(a * b, c.Vector3Multiply(a, b), "componentwise *")
+    assert_eq(a / b, c.Vector3Divide(a, b), "componentwise /")
+    val k = 4.0f32
+    assert_eq(a * k, c.Vector3Scale(a, 4), "* scalar")
+    assert_eq(3 * a, c.Vector3Scale(a, 3), "scalar *")
+    assert_eq(a / k, c.Vector3Scale(a, 0.25), "/ scalar")
+    assert_eq(-a, c.Vector3Negate(a), "unary -")
+
+@test
+vector4_operators_agree_with_raymath()
+    val a = Vector4(3, -7, 11, 2)
+    val b = Vector4(-2, 5, 13, -9)
+    assert_eq(a + b, c.Vector4Add(a, b), "+")
+    assert_eq(a - b, c.Vector4Subtract(a, b), "-")
+    assert_eq(a * b, c.Vector4Multiply(a, b), "componentwise *")
+    assert_eq(a / b, c.Vector4Divide(a, b), "componentwise /")
+    val k = 4.0f32
+    assert_eq(a * k, c.Vector4Scale(a, 4), "* scalar")
+    assert_eq(3 * a, c.Vector4Scale(a, 3), "scalar *")
+    assert_eq(a / k, c.Vector4Scale(a, 0.25), "/ scalar")
+    assert_eq(-a, c.Vector4Negate(a), "unary -")
+
+@test
+compound_assignment_uses_the_operators()
+    var p = Vector2(1, 2)
+    p += Vector2(10, 20)
+    p -= Vector2(1, 1)
+    p *= frame_scale()
+    assert_eq(p, Vector2(20, 42), "+=, -=, *= by a typed scalar")
+
+// A scalar that arrives typed, as a frame time does.
+private frame_scale() -> f32 = 2
+
+// **A bare literal on the right of `*` or `/` is refused by sysl 0.11.5 when the type also has the
+// vector-by-vector operator**: `v * 2` reports "needs 'Mul[int]' — it implements 'Mul' and
+// 'Mul[f32]'", while `v.mul(2)` picks `Mul[f32]` and the reference (expressions, "The right-hand
+// operand selects the implementation as an argument selects an overload") says the operator settles
+// a literal exactly as the method call does. A compiler bug, reported. An ignored test cannot hold
+// the cells, since the refusal is at compile time; they are `Vector2(1, 2) * 2`, `* 2.5`,
+// `Vector3(2, 4, 6) / 2`, `Vector4 * 3`, `matrix_identity() * 2` and `p *= 2`, and they belong here
+// as a test once the compiler takes them.
+
+@test
+equality_is_exact_and_approx_eq_is_raymaths()
+    assert(Vector2(1, 2) == Vector2(1, 2), "equal")
+    assert(Vector2(1, 2) != Vector2(2, 1), "swapped components differ")
+    assert(Vector3(1, 2, 3) != Vector3(1, 2, 4), "z counts")
+    assert(Vector4(1, 2, 3, 4) != Vector4(1, 2, 3, 5), "w counts")
+    assert(Vector2(1, 2).approx_eq(Vector2(1.0000001, 2)), "within tolerance")
+    assert(!Vector2(1, 2).approx_eq(Vector2(1.1, 2)), "outside it")
+    assert(Vector3(1, 2, 3).approx_eq(Vector3(1, 2, 3.0000001)), "3D")
+    assert(Vector4(1, 2, 3, 4).approx_eq(Vector4(1, 2, 3, 4.0000001)), "4D")
+
+@test
+vector2_methods()
+    val v = Vector2(3, 4)
+    assert_eq(v.length(), 5.0f32, "a 3-4-5 triangle")
+    assert_eq(v.length_sqr(), 25.0f32, "squared")
+    assert_eq(v.dot(Vector2(2, -1)), 2.0f32, "dot")
+    assert_eq(Vector2(1, 0).cross(Vector2(0, 1)), 1.0f32, "counter-clockwise is positive")
+    assert_eq(Vector2(0, 1).cross(Vector2(1, 0)), -1.0f32, "clockwise is negative")
+    assert_eq(v.distance(Vector2(0, 0)), 5.0f32, "distance")
+    assert_eq(v.distance_sqr(Vector2(0, 0)), 25.0f32, "distance squared")
+    assert(near2(v.normalize(), Vector2(0.6, 0.8)), "normalize")
+    assert_eq(Vector2(0, 0).normalize(), Vector2(0, 0), "a zero vector stays zero")
+    assert(near2(Vector2(1, 0).rotate(PI / 2), Vector2(0, 1)), "a quarter turn counter-clockwise")
+    assert(near(Vector2(1, 0).angle(Vector2(0, 1)), PI / 2), "angle")
+    assert(near(Vector2(0, 0).line_angle(Vector2(1, 0)), 0), "line angle")
+    assert_eq(Vector2(0, 0).lerp(Vector2(10, 20), 0.25), Vector2(2.5, 5), "lerp")
+    assert_eq(Vector2(1, -1).reflect(Vector2(0, 1)), Vector2(1, 1), "reflect")
+    assert_eq(Vector2(1, 5).min(Vector2(3, 2)), Vector2(1, 2), "min")
+    assert_eq(Vector2(1, 5).max(Vector2(3, 2)), Vector2(3, 5), "max")
+    assert_eq(Vector2(0, 0).move_towards(Vector2(10, 0), 3), Vector2(3, 0), "a step")
+    assert_eq(Vector2(0, 0).move_towards(Vector2(1, 0), 3), Vector2(1, 0), "lands, not past")
+    assert_eq(Vector2(2, 4).invert(), Vector2(0.5, 0.25), "invert")
+    assert_eq(Vector2(-5, 50).clamp(Vector2(0, 0), Vector2(10, 10)), Vector2(0, 10), "clamp")
+    assert(near(Vector2(30, 40).clamp_value(1, 5).length(), 5), "clamp the length")
+    assert_eq(v.add_value(1), Vector2(4, 5), "add_value")
+    assert_eq(v.subtract_value(1), Vector2(2, 3), "subtract_value")
+    assert_eq(v.scale(2), Vector2(6, 8), "scale")
+    assert(near2(Vector2(1, 2).transform(matrix_translate(10, 20, 0)), Vector2(11, 22)), "transform")
+    assert(near2(Vector2(0, -1).refract(Vector2(0, 1), 1), Vector2(0, -1)), "refraction at ratio 1 goes straight on")
+
+@test
+vector3_methods()
+    val x = Vector3(1, 0, 0)
+    val y = Vector3(0, 1, 0)
+    val z = Vector3(0, 0, 1)
+    assert_eq(x.cross(y), z, "x × y = z")
+    assert_eq(y.cross(x), -z, "y × x = -z")
+    assert_eq(Vector3(2, 3, 6).length(), 7.0f32, "a 2-3-6-7 box")
+    assert_eq(Vector3(2, 3, 6).length_sqr(), 49.0f32, "squared")
+    assert_eq(Vector3(1, 2, 3).dot(Vector3(4, -5, 6)), 12.0f32, "dot")
+    assert_eq(Vector3(2, 3, 6).distance(Vector3(0, 0, 0)), 7.0f32, "distance")
+    assert_eq(Vector3(2, 3, 6).distance_sqr(Vector3(0, 0, 0)), 49.0f32, "distance squared")
+    assert(near(x.angle(y), PI / 2), "angle")
+    assert(near3(Vector3(2, 3, 6).normalize(), Vector3(2.0 / 7, 3.0 / 7, 6.0 / 7)), "normalize")
+    assert_eq(x.perpendicular().dot(x), 0.0f32, "perpendicular")
+    assert_eq(Vector3(3, 4, 0).project(x), Vector3(3, 0, 0), "project")
+    assert_eq(Vector3(3, 4, 0).reject(x), Vector3(0, 4, 0), "reject")
+    assert(near3(x.rotate_by_axis_angle(z, PI / 2), y), "a quarter turn about z")
+    assert(near3(x.rotate_by_quaternion(quat_from_axis_angle(z, PI / 2)), y), "the same by quaternion")
+    assert_eq(Vector3(0, 0, 0).lerp(Vector3(4, 8, 12), 0.5), Vector3(2, 4, 6), "lerp")
+    assert_eq(Vector3(0, 0, 0).move_towards(Vector3(0, 10, 0), 4), Vector3(0, 4, 0), "a step")
+    assert_eq(Vector3(1, -1, 0).reflect(y), Vector3(1, 1, 0), "reflect")
+    assert_eq(Vector3(1, 5, 2).min(Vector3(3, 2, 9)), Vector3(1, 2, 2), "min")
+    assert_eq(Vector3(1, 5, 2).max(Vector3(3, 2, 9)), Vector3(3, 5, 9), "max")
+    assert_eq(Vector3(2, 4, 8).invert(), Vector3(0.5, 0.25, 0.125), "invert")
+    assert_eq(Vector3(-1, 5, 20).clamp(Vector3(0, 0, 0), Vector3(10, 10, 10)), Vector3(0, 5, 10), "clamp")
+    assert(near(Vector3(0, 30, 40).clamp_value(1, 5).length(), 5), "clamp the length")
+    assert_eq(Vector3(1, 2, 3).to_array(), [1.0f32, 2, 3], "to_array")
+    assert_eq(Vector3(1, 2, 3).add_value(1), Vector3(2, 3, 4), "add_value")
+    assert_eq(Vector3(1, 2, 3).subtract_value(1), Vector3(0, 1, 2), "subtract_value")
+    assert_eq(Vector3(1, 2, 3).scale(2), Vector3(2, 4, 6), "scale")
+    assert(near3(Vector3(1, 2, 3).transform(matrix_translate(1, 1, 1)), Vector3(2, 3, 4)), "transform")
+
+    // The middle of a triangle is a third of the way to each corner.
+    val bc = Vector3(1, 1, 0).barycenter(Vector3(0, 0, 0), Vector3(3, 0, 0), Vector3(0, 3, 0))
+    assert(near3(bc, Vector3(1.0 / 3, 1.0 / 3, 1.0 / 3)), "barycenter")
+
+    // A Hermite curve with zero tangents passes through its ends.
+    val zero = Vector3(0, 0, 0)
+    assert(near3(x.cubic_hermite(zero, y, zero, 0), x), "starts at the start")
+    assert(near3(x.cubic_hermite(zero, y, zero, 1), y), "ends at the end")
+
+    var a = Vector3(2, 0, 0)
+    var b = Vector3(1, 1, 0)
+    a.ortho_normalize(&b)
+    assert(near3(a, x), "the first normalized")
+    assert(near3(b, y), "the second made orthogonal to it")
+
+    // A point unprojected through identity matrices is where it was.
+    assert(near3(Vector3(0.5, 0.25, 0).unproject(matrix_identity(), matrix_identity()), Vector3(0.5, 0.25, 0)), "unproject")
+    assert(near3(Vector3(0, -1, 0).refract(y, 1), Vector3(0, -1, 0)), "refract")
+
+@test
+vector4_methods()
+    val v = Vector4(1, 2, 2, 4)
+    assert_eq(v.length(), 5.0f32, "1-2-2-4-5")
+    assert_eq(v.length_sqr(), 25.0f32, "squared")
+    assert_eq(v.dot(Vector4(1, 1, 1, 1)), 9.0f32, "dot")
+    assert_eq(v.distance(Vector4(0, 0, 0, 0)), 5.0f32, "distance")
+    assert_eq(v.distance_sqr(Vector4(0, 0, 0, 0)), 25.0f32, "distance squared")
+    assert(near(v.normalize().length(), 1), "normalize")
+    assert_eq(v.scale(2), Vector4(2, 4, 4, 8), "scale")
+    assert_eq(v.min(Vector4(3, 0, 3, 0)), Vector4(1, 0, 2, 0), "min")
+    assert_eq(v.max(Vector4(3, 0, 3, 0)), Vector4(3, 2, 3, 4), "max")
+    assert_eq(Vector4(0, 0, 0, 0).lerp(Vector4(4, 8, 12, 16), 0.25), Vector4(1, 2, 3, 4), "lerp")
+    assert_eq(Vector4(0, 0, 0, 0).move_towards(Vector4(10, 0, 0, 0), 3), Vector4(3, 0, 0, 0), "a step")
+    assert_eq(Vector4(2, 4, 8, 16).invert(), Vector4(0.5, 0.25, 0.125, 0.0625), "invert")
+    assert_eq(v.add_value(1), Vector4(2, 3, 3, 5), "add_value")
+    assert_eq(v.subtract_value(1), Vector4(0, 1, 1, 3), "subtract_value")
+
+@test
+matrices()
+    val m = matrix_translate(1, 2, 3) * matrix_rotate_z(0.5) * matrix_scale(2, 3, 4)
+    assert_eq(matrix_identity() * m, m, "identity on the left")
+    assert_eq(m * matrix_identity(), m, "identity on the right")
+    assert_eq(m * matrix_identity(), c.MatrixMultiply(m, matrix_identity()), "* is MatrixMultiply")
+    assert_eq(m + m, c.MatrixAdd(m, m), "+")
+    assert_eq(m - m, c.MatrixSubtract(m, m), "-")
+    assert_eq(m * frame_scale(), c.MatrixMultiplyValue(m, 2), "* scalar")
+    assert(near(matrix_scale(2, 3, 4).determinant(), 24), "determinant of a scale")
+    assert(near(matrix_scale(2, 3, 4).trace(), 10), "trace: 2 + 3 + 4 + 1")
+    assert_eq(m.transpose().transpose(), m, "transpose twice")
+    assert_eq(matrix_translate(1, 2, 3).transpose().m3, 1.0f32, "transpose moves the translation")
+
+    // An inverse undoes its matrix.
+    val p = Vector3(5, -6, 7)
+    assert(near3(p.transform(m).transform(m.invert()), p), "invert")
+
+    // OpenGL's column-major order: the translation is elements 12, 13 and 14.
+    val a = matrix_translate(7, 8, 9).to_array()
+    assert_eq(a[12], 7.0f32, "x")
+    assert_eq(a[13], 8.0f32, "y")
+    assert_eq(a[14], 9.0f32, "z")
+    assert_eq(a[0], 1.0f32, "the diagonal")
+
+    assert(near3(Vector3(1, 0, 0).transform(matrix_rotate(Vector3(0, 0, 1), PI / 2)), Vector3(0, 1, 0)), "rotate about an axis")
+    assert(near3(Vector3(0, 1, 0).transform(matrix_rotate_x(PI / 2)), Vector3(0, 0, 1)), "rotate x")
+    assert(near3(Vector3(0, 0, 1).transform(matrix_rotate_y(PI / 2)), Vector3(1, 0, 0)), "rotate y")
+    assert(near3(Vector3(1, 0, 0).transform(matrix_rotate_xyz(Vector3(0, 0, PI / 2))), Vector3(0, 1, 0)), "rotate xyz")
+    assert(near3(Vector3(1, 0, 0).transform(matrix_rotate_zyx(Vector3(0, 0, PI / 2))), Vector3(0, 1, 0)), "rotate zyx")
+
+    // A look-at view takes the target onto the negative z axis.
+    val view = matrix_look_at(Vector3(0, 0, 10), Vector3(0, 0, 0), Vector3(0, 1, 0))
+    assert(near3(Vector3(0, 0, 0).transform(view), Vector3(0, 0, -10)), "look at")
+
+    // An orthographic box maps its corner to the clip cube's.
+    assert(near3(Vector3(10, 10, -1).transform(matrix_ortho(-10, 10, -10, 10, 1, 100)), Vector3(1, 1, -1)), "ortho")
+    assert(matrix_perspective(1.0, 1.5, 0.1, 100).m0 > 0, "perspective")
+    assert(matrix_frustum(-1, 1, -1, 1, 1, 10).m0 == 1.0f32, "frustum: 2n / (r - l)")
+
+@test
+compose_and_decompose_round_trip()
+    val t = Vector3(1, -2, 3)
+    val r = quat_from_axis_angle(Vector3(0, 1, 0), 0.75)
+    val s = Vector3(2, 2, 2)
+    val (t2, r2, s2) = matrix_compose(t, r, s).decompose()
+    assert(near3(t2, t), "translation")
+    assert(r2.quat_equals(r), "rotation")
+    assert(near3(s2, s), "scale")
+
+@test
+quaternions()
+    val z = Vector3(0, 0, 1)
+    val q = quat_from_axis_angle(z, PI / 2)
+    assert(near(q.length(), 1), "unit")
+    assert(quat_identity().quat_multiply(q).quat_equals(q), "identity")
+    assert(q.quat_multiply(q.quat_invert()).quat_equals(quat_identity()), "inverse")
+    assert(q.quat_equals(-q), "q and -q are one rotation")
+    assert(!q.quat_equals(quat_identity()), "a quarter turn is not none")
+
+    val (axis, angle) = q.to_axis_angle()
+    assert(near3(axis, z), "axis")
+    assert(near(angle, PI / 2), "angle")
+
+    assert(near3(Vector3(1, 0, 0).transform(q.to_matrix()), Vector3(0, 1, 0)), "to_matrix rotates")
+    assert(quat_from_matrix(q.to_matrix()).quat_equals(q), "and back")
+    assert(quat_from_euler(0, 0, PI / 2).quat_equals(q), "from euler: roll about z")
+    assert(near3(q.to_euler(), Vector3(0, 0, PI / 2)), "to euler")
+    assert(quat_from_vectors(Vector3(1, 0, 0), Vector3(0, 1, 0)).quat_equals(q), "from one direction to another")
+
+    // Halfway from no turn to a quarter turn is an eighth of a turn.
+    val eighth = quat_from_axis_angle(z, PI / 4)
+    assert(quat_identity().slerp(q, 0.5).quat_equals(eighth), "slerp")
+    assert(quat_identity().nlerp(q, 0.5).quat_equals(eighth), "nlerp")
+    assert(quat_identity().quat_cubic_hermite(quat_identity(), q, quat_identity(), 1).quat_equals(q), "hermite ends at the end")
+    assert(q.quat_transform(matrix_identity()).quat_equals(q), "transform by identity")
+
+@test
+scalar_helpers()
+    assert_eq(clamp(5, 0, 3), 3.0f32, "clamp high")
+    assert_eq(clamp(-5, 0, 3), 0.0f32, "clamp low")
+    assert_eq(lerp(10, 20, 0.25), 12.5f32, "lerp")
+    assert_eq(normalize(15, 10, 20), 0.5f32, "normalize")
+    assert_eq(remap(15, 10, 20, 100, 200), 150.0f32, "remap")
+    assert_eq(wrap(370, 0, 360), 10.0f32, "wrap")
+    assert(float_equals(1, 1.0000001), "float_equals")
+    assert(!float_equals(1, 1.01), "and apart")
+    assert(near(DEG2RAD * 180, PI), "DEG2RAD")
+    assert(near(RAD2DEG * PI, 180), "RAD2DEG")

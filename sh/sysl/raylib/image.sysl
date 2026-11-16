@@ -1,0 +1,302 @@
+module sh.sysl.raylib
+
+import sh.sysl.raylib.c
+import sysl.text.cstring
+import sysl.buf.{Buf, buf}
+import sysl.slices.as_ptr
+
+// raylib's CPU images: loading, generating, editing and drawing into pixels in memory.
+//
+// **An `Image` owns its pixels and frees them when the last reference goes.** Nothing here touches
+// the GPU — `window.load_texture_from_image(img)` is the step that uploads one — so every function
+// in this file works without a window, which is also what lets the tests run headless.
+//
+// **The edits work in place**, as raylib's do: `img.resize(64, 64)` changes `img`. `copy` is the
+// way to keep the original.
+
+struct Image
+    raw: c.Image
+
+impl Drop for Image
+    drop(self) = c.UnloadImage(self.raw)
+
+// An image raylib answered, held, or `None` where it is not a valid one (no pixels, no size).
+private[raylib] adopt_image(raw: c.Image) -> Option[&Image] = if c.IsImageValid(raw) then Some(Image(raw)) else None
+
+// ## Loading
+
+// From a file: PNG, BMP, TGA, JPG, GIF (the first frame), QOI, PSD, HDR, PIC, PNM, KTX, DDS, PKM,
+// ASTC — whichever raylib was built with.
+load_image(file: string) -> Option[&Image]
+    val f = cstring(file)
+    adopt_image(c.LoadImage(f.ptr))
+
+// Raw pixel data of a known size and `PIXELFORMAT_*`, after `header_size` bytes of anything.
+load_image_raw(file: string, width: i32, height: i32, format: i32, header_size: i32) -> Option[&Image]
+    val f = cstring(file)
+    adopt_image(c.LoadImageRaw(f.ptr, width, height, format, header_size))
+
+// Every frame of an animated GIF stacked vertically in one image, and how many frames there are.
+load_image_anim(file: string) -> Option[(&Image, i32)]
+    val f = cstring(file)
+    var frames = 0i32
+    adopt_image(c.LoadImageAnim(f.ptr, &frames)).map(i -> (i, frames))
+
+load_image_anim_from_memory(file_type: string, data: []const u8) -> Option[(&Image, i32)]
+    val t = cstring(file_type)
+    var frames = 0i32
+    adopt_image(c.LoadImageAnimFromMemory(t.ptr, as_ptr(data), i32(data.len), &frames)).map(i -> (i, frames))
+
+// From a file's bytes; `file_type` is its extension with the dot, `".png"`.
+load_image_from_memory(file_type: string, data: []const u8) -> Option[&Image]
+    val t = cstring(file_type)
+    adopt_image(c.LoadImageFromMemory(t.ptr, as_ptr(data), i32(data.len)))
+
+// What is on the screen now — a window has to be open.
+load_image_from_screen() -> Option[&Image] = adopt_image(c.LoadImageFromScreen())
+
+// ## Generating
+
+gen_image_color(width: i32, height: i32, color: Color) -> &Image = Image(c.GenImageColor(width, height, color))
+
+// A linear gradient across the image at `direction` degrees.
+gen_image_gradient_linear(width: i32, height: i32, direction: i32, start: Color, end: Color) -> &Image =
+    Image(c.GenImageGradientLinear(width, height, direction, start, end))
+
+// `density` is where the inner colour gives way, from 0 to 1.
+gen_image_gradient_radial(width: i32, height: i32, density: f32, inner: Color, outer: Color) -> &Image =
+    Image(c.GenImageGradientRadial(width, height, density, inner, outer))
+
+gen_image_gradient_square(width: i32, height: i32, density: f32, inner: Color, outer: Color) -> &Image =
+    Image(c.GenImageGradientSquare(width, height, density, inner, outer))
+
+gen_image_checked(width: i32, height: i32, checks_x: i32, checks_y: i32, a: Color, b: Color) -> &Image =
+    Image(c.GenImageChecked(width, height, checks_x, checks_y, a, b))
+
+// Black and white noise; `factor` is the share of white.
+gen_image_white_noise(width: i32, height: i32, factor: f32) -> &Image = Image(c.GenImageWhiteNoise(width, height, factor))
+
+gen_image_perlin_noise(width: i32, height: i32, offset_x: i32, offset_y: i32, scale: f32) -> &Image =
+    Image(c.GenImagePerlinNoise(width, height, offset_x, offset_y, scale))
+
+gen_image_cellular(width: i32, height: i32, tile_size: i32) -> &Image = Image(c.GenImageCellular(width, height, tile_size))
+
+// The bytes of `text` as grayscale pixels — data, not lettering; `image_text` draws letters.
+gen_image_text(width: i32, height: i32, text: string) -> Option[&Image]
+    val t = cstring(text)
+    adopt_image(c.GenImageText(width, height, t.ptr))
+
+// `text` drawn with raylib's default font, which needs the window that loaded it.
+image_text(text: string, font_size: i32, color: Color) -> Option[&Image]
+    val t = cstring(text)
+    adopt_image(c.ImageText(t.ptr, font_size, color))
+
+image_text_ex(font: &Font, text: string, font_size: f32, spacing: f32, tint: Color) -> Option[&Image]
+    val t = cstring(text)
+    adopt_image(c.ImageTextEx(font.raw, t.ptr, font_size, spacing, tint))
+
+impl Image
+    width(&self) -> i32 = self.raw.width
+    height(&self) -> i32 = self.raw.height
+    mipmaps(&self) -> i32 = self.raw.mipmaps
+
+    // Its `PIXELFORMAT_*`.
+    format(&self) -> i32 = self.raw.format
+
+    // ### Saving
+
+    // To a file whose extension names the format.
+    export(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportImage(self.raw, f.ptr)
+
+    // The bytes of a file of `file_type` (`".png"`), or `None` where raylib cannot write that type.
+    export_to_memory(&self, file_type: string) -> Option[Buf[u8]]
+        val t = cstring(file_type)
+        var size = 0i32
+        val p = c.ExportImageToMemory(self.raw, t.ptr, &size)
+        if p == null then return None
+        var out: Buf[u8] = buf()
+        for b in p[0..<size] do out.push(b)
+        c.MemFree(p)
+        Some(out)
+    end export_to_memory
+
+    // A C header holding the pixels as an array.
+    export_as_code(&self, file: string) -> bool
+        val f = cstring(file)
+        c.ExportImageAsCode(self.raw, f.ptr)
+
+    // ### New images from this one
+
+    copy(&self) -> &Image = Image(c.ImageCopy(self.raw))
+
+    // The part inside `rec`.
+    from_rect(&self, rec: Rectangle) -> &Image = Image(c.ImageFromImage(self.raw, rec))
+
+    // One channel (0 red to 3 alpha) as a grayscale image.
+    from_channel(&self, channel: i32) -> Option[&Image] = adopt_image(c.ImageFromChannel(self.raw, channel))
+
+    // ### Editing in place
+
+    // Convert the pixels to another `PIXELFORMAT_*`.
+    convert(&self, format: i32) = c.ImageFormat(&self.raw, format)
+
+    // Grow to the next power of two each way, the new space filled with `fill`.
+    to_pot(&self, fill: Color) = c.ImageToPOT(&self.raw, fill)
+
+    crop(&self, rec: Rectangle) = c.ImageCrop(&self.raw, rec)
+
+    // Crop away the border whose alpha is at or under `threshold`.
+    alpha_crop(&self, threshold: f32) = c.ImageAlphaCrop(&self.raw, threshold)
+
+    // Every pixel whose alpha is at or under `threshold` becomes `color`.
+    alpha_clear(&self, color: Color, threshold: f32) = c.ImageAlphaClear(&self.raw, color, threshold)
+
+    // Take the alpha channel from `mask`'s grayscale.
+    alpha_mask(&self, mask: &Image) = c.ImageAlphaMask(&self.raw, mask.raw)
+
+    alpha_premultiply(&self) = c.ImageAlphaPremultiply(&self.raw)
+    blur_gaussian(&self, blur_size: i32) = c.ImageBlurGaussian(&self.raw, blur_size)
+
+    // Convolve with a square kernel of `kernel.len` values (9 for 3×3).
+    kernel_convolution(&self, kernel: []const f32) = c.ImageKernelConvolution(&self.raw, as_ptr(kernel), i32(kernel.len))
+
+    // Bicubic, and nearest-neighbour for pixel art.
+    resize(&self, width: i32, height: i32) = c.ImageResize(&self.raw, width, height)
+    resize_nn(&self, width: i32, height: i32) = c.ImageResizeNN(&self.raw, width, height)
+
+    // A new canvas size, this image placed at the offset and the rest filled.
+    resize_canvas(&self, width: i32, height: i32, offset_x: i32, offset_y: i32, fill: Color) =
+        c.ImageResizeCanvas(&self.raw, width, height, offset_x, offset_y, fill)
+
+    gen_mipmaps(&self) = c.ImageMipmaps(&self.raw)
+
+    // Dither down to 16 bits per pixel, the bits per channel given.
+    dither(&self, r_bpp: i32, g_bpp: i32, b_bpp: i32, a_bpp: i32) = c.ImageDither(&self.raw, r_bpp, g_bpp, b_bpp, a_bpp)
+
+    flip_vertical(&self) = c.ImageFlipVertical(&self.raw)
+    flip_horizontal(&self) = c.ImageFlipHorizontal(&self.raw)
+
+    // By any number of degrees; the canvas grows to hold the result.
+    rotate(&self, degrees: i32) = c.ImageRotate(&self.raw, degrees)
+    rotate_cw(&self) = c.ImageRotateCW(&self.raw)
+    rotate_ccw(&self) = c.ImageRotateCCW(&self.raw)
+
+    color_tint(&self, color: Color) = c.ImageColorTint(&self.raw, color)
+    color_invert(&self) = c.ImageColorInvert(&self.raw)
+    color_grayscale(&self) = c.ImageColorGrayscale(&self.raw)
+
+    // `-100..100`.
+    color_contrast(&self, contrast: i32) = c.ImageColorContrast(&self.raw, contrast)
+
+    // `-255..255`.
+    color_brightness(&self, brightness: i32) = c.ImageColorBrightness(&self.raw, brightness)
+
+    color_replace(&self, color: Color, replacement: Color) = c.ImageColorReplace(&self.raw, color, replacement)
+
+    // ### Reading pixels
+
+    // Every pixel as RGBA, row by row.
+    colors(&self) -> Buf[Color]
+        var out: Buf[Color] = buf()
+        val p = c.LoadImageColors(self.raw)
+        if p == null then return out
+        for px in p[0..<self.raw.width * self.raw.height] do out.push(px)
+        c.UnloadImageColors(p)
+        out
+    end colors
+
+    // Up to `max_size` distinct colours, in the order they are first met.
+    palette(&self, max_size: i32) -> Buf[Color]
+        var out: Buf[Color] = buf()
+        var count = 0i32
+        val p = c.LoadImagePalette(self.raw, max_size, &count)
+        if p == null then return out
+        for px in p[0..<count] do out.push(px)
+        c.UnloadImagePalette(p)
+        out
+    end palette
+
+    // The smallest rectangle holding every pixel whose alpha is over `threshold`.
+    alpha_border(&self, threshold: f32) -> Rectangle = c.GetImageAlphaBorder(self.raw, threshold)
+
+    // The pixel at `x`, `y`; raylib answers blank outside the image.
+    color_at(&self, x: i32, y: i32) -> Color = c.GetImageColor(self.raw, x, y)
+
+    // ### Drawing into it
+
+    clear_background(&self, color: Color) = c.ImageClearBackground(&self.raw, color)
+    draw_pixel(&self, x: i32, y: i32, color: Color) = c.ImageDrawPixel(&self.raw, x, y, color)
+    draw_pixel_v(&self, position: Vector2, color: Color) = c.ImageDrawPixelV(&self.raw, position, color)
+
+    draw_line(&self, x1: i32, y1: i32, x2: i32, y2: i32, color: Color) = c.ImageDrawLine(&self.raw, x1, y1, x2, y2, color)
+    draw_line_v(&self, start: Vector2, end: Vector2, color: Color) = c.ImageDrawLineV(&self.raw, start, end, color)
+    draw_line_ex(&self, start: Vector2, end: Vector2, thick: i32, color: Color) = c.ImageDrawLineEx(&self.raw, start, end, thick, color)
+
+    draw_line_strip(&self, points: []const Vector2, color: Color) =
+        c.ImageDrawLineStrip(&self.raw, if points.len == 0 then null else as_ptr(points), i32(points.len), color)
+
+    draw_triangle(&self, v1: Vector2, v2: Vector2, v3: Vector2, color: Color) = c.ImageDrawTriangle(&self.raw, v1, v2, v3, color)
+
+    draw_triangle_gradient(&self, v1: Vector2, v2: Vector2, v3: Vector2, c1: Color, c2: Color, c3: Color) =
+        c.ImageDrawTriangleGradient(&self.raw, v1, v2, v3, c1, c2, c3)
+
+    draw_triangle_lines(&self, v1: Vector2, v2: Vector2, v3: Vector2, color: Color) =
+        c.ImageDrawTriangleLines(&self.raw, v1, v2, v3, color)
+
+    draw_triangle_fan(&self, points: []const Vector2, color: Color) =
+        c.ImageDrawTriangleFan(&self.raw, if points.len == 0 then null else as_ptr(points), i32(points.len), color)
+
+    draw_triangle_strip(&self, points: []const Vector2, color: Color) =
+        c.ImageDrawTriangleStrip(&self.raw, if points.len == 0 then null else as_ptr(points), i32(points.len), color)
+
+    draw_rectangle(&self, x: i32, y: i32, width: i32, height: i32, color: Color) =
+        c.ImageDrawRectangle(&self.raw, x, y, width, height, color)
+
+    draw_rectangle_v(&self, position: Vector2, size: Vector2, color: Color) = c.ImageDrawRectangleV(&self.raw, position, size, color)
+    draw_rectangle_rec(&self, rec: Rectangle, color: Color) = c.ImageDrawRectangleRec(&self.raw, rec, color)
+
+    draw_rectangle_pro(&self, rec: Rectangle, origin: Vector2, rotation: f32, color: Color) =
+        c.ImageDrawRectanglePro(&self.raw, rec, origin, rotation, color)
+
+    draw_rectangle_lines(&self, x: i32, y: i32, width: i32, height: i32, color: Color) =
+        c.ImageDrawRectangleLines(&self.raw, x, y, width, height, color)
+
+    draw_rectangle_lines_ex(&self, rec: Rectangle, thick: i32, color: Color) = c.ImageDrawRectangleLinesEx(&self.raw, rec, thick, color)
+
+    draw_rectangle_gradient_ex(&self, rec: Rectangle, top_left: Color, bottom_left: Color, bottom_right: Color, top_right: Color) =
+        c.ImageDrawRectangleGradientEx(&self.raw, rec, top_left, bottom_left, bottom_right, top_right)
+
+    draw_circle(&self, x: i32, y: i32, radius: i32, color: Color) = c.ImageDrawCircle(&self.raw, x, y, radius, color)
+    draw_circle_v(&self, center: Vector2, radius: i32, color: Color) = c.ImageDrawCircleV(&self.raw, center, radius, color)
+    draw_circle_lines(&self, x: i32, y: i32, radius: i32, color: Color) = c.ImageDrawCircleLines(&self.raw, x, y, radius, color)
+    draw_circle_lines_v(&self, center: Vector2, radius: i32, color: Color) = c.ImageDrawCircleLinesV(&self.raw, center, radius, color)
+
+    draw_circle_gradient(&self, center: Vector2, radius: f32, inner: Color, outer: Color) =
+        c.ImageDrawCircleGradient(&self.raw, center, radius, inner, outer)
+
+    // Another image drawn into this one.
+    draw_image(&self, src: &Image, x: i32, y: i32, tint: Color) = c.ImageDrawImage(&self.raw, src.raw, x, y, tint)
+
+    draw_image_ex(&self, src: &Image, position: Vector2, rotation: f32, scale: f32, tint: Color) =
+        c.ImageDrawImageEx(&self.raw, src.raw, position, rotation, scale, tint)
+
+    draw_image_rec(&self, src: &Image, source: Rectangle, position: Vector2, tint: Color) =
+        c.ImageDrawImageRec(&self.raw, src.raw, source, position, tint)
+
+    draw_image_pro(&self, src: &Image, source: Rectangle, dest: Rectangle, origin: Vector2, rotation: f32, tint: Color) =
+        c.ImageDrawImagePro(&self.raw, src.raw, source, dest, origin, rotation, tint)
+
+    // Text in raylib's default font, which needs the window that loaded it.
+    draw_text(&self, text: string, x: i32, y: i32, font_size: i32, color: Color)
+        val t = cstring(text)
+        c.ImageDrawText(&self.raw, t.ptr, x, y, font_size, color)
+
+    draw_text_ex(&self, font: &Font, text: string, position: Vector2, font_size: f32, spacing: f32, tint: Color)
+        val t = cstring(text)
+        c.ImageDrawTextEx(&self.raw, font.raw, t.ptr, position, font_size, spacing, tint)
+
+    draw_text_pro(&self, font: &Font, text: string, position: Vector2, origin: Vector2, rotation: f32, font_size: f32, spacing: f32, tint: Color)
+        val t = cstring(text)
+        c.ImageDrawTextPro(&self.raw, font.raw, t.ptr, position, origin, rotation, font_size, spacing, tint)
