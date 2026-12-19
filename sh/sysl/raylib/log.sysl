@@ -12,12 +12,12 @@ import sysl.text.{cstring, from_cstring}
 // live: a second `on_log` replaces the first, and `default_log` gives raylib its own printing back.
 
 @needs(os)
-private extern vsnprintf(buf: *u8, n: usize, format: *u8, ap: va_list) -> i32
+private extern vsnprintf(buf: *u8, n: usize, format: *const u8, ap: va_list) -> i32
 
 private var handler: Option[&Fn(i32, string) -> unit] = None
 
 @export("sysl_raylib_log")
-private relay(level: i32, format: *u8, ap: va_list)
+private relay(level: i32, format: *const u8, ap: va_list)
     handler match
         Some(f) ->
             var buf = [0u8; 1024]

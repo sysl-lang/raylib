@@ -4,7 +4,7 @@
 // This is the block a consumer writes to reach this package:
 //
 //     dependencies {
-//       raylib { git = "github.com/sysl-lang/raylib", version = "0.1.0" }
+//       raylib { git = "github.com/sysl-lang/raylib", version = "0.1.1" }
 //     }
 //
 // **raylib has to be installed, and so do its headers.** Nothing is vendored: raylib draws through
@@ -15,11 +15,11 @@
 
 package {
   name    = "raylib"
-  version = "0.1.0"
+  version = "0.1.1"
 
   // The compiler this was written and tested against. `sysl import-c` wrote `c/c.sysl`, and the
   // `@assert`s it emits over every record are checked by this release's layout.
-  sysl = "0.11.5"
+  sysl = "0.22.0"
 }
 
 // **`posix`, because raylib is a hosted library**: it opens a window, a GL context, an audio

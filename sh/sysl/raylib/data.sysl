@@ -22,7 +22,7 @@ private take_bytes(p: *u8, size: i32) -> Buf[u8]
 
 // A pointer to the bytes, or to a one-byte stand-in for an empty slice: raylib's encoders read
 // their input without checking its length first.
-private bytes_ptr(data: []const u8, zero: *u8) -> *u8 = if data.len == 0 then zero else as_ptr(data)
+private bytes_ptr(data: []const u8, zero: *const u8) -> *const u8 = if data.len == 0 then zero else as_ptr(data)
 
 // ## Compression — DEFLATE (raw, without a zlib or gzip header)
 

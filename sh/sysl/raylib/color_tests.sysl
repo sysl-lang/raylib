@@ -104,6 +104,7 @@ collisions_2d()
     assert(!check_collision_point_line(Vector2(5, 5), a, b, 2), "far from it")
     val square = [Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10)]
     assert(check_collision_point_poly(Vector2(5, 5), square), "inside a polygon")
+    assert(check_collision_point_poly(Vector2(2, 8), square), "inside, where only the last vertex reaches")
     assert(!check_collision_point_poly(Vector2(15, 5), square), "outside it")
     assert(!check_collision_point_poly(Vector2(5, 5), []), "an empty polygon holds nothing")
     assert_eq(check_collision_lines(Vector2(0, 0), Vector2(10, 10), Vector2(0, 10), Vector2(10, 0)), Some(Vector2(5, 5)), "crossing")

@@ -8,7 +8,7 @@ vectors, matrices and quaternions as sysl operators and methods.
 
 ```
 dependencies {
-  raylib { git = "github.com/sysl-lang/raylib", version = "0.1.0" }
+  raylib { git = "github.com/sysl-lang/raylib", version = "0.1.1" }
 }
 ```
 
@@ -21,6 +21,7 @@ brew install raylib
 
 On Debian or Ubuntu use `libraylib-dev`, or build raylib from source (it installs `raylib.pc`).
 pkg-config finds it either way. Bound against **raylib 6.2**.
+It needs sysl 0.22.0 or later: the C layer marks every `const` pointer `*const`.
 
 ```sysl
 import sh.sysl.raylib.*

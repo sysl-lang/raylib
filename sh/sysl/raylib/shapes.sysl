@@ -10,7 +10,7 @@ import sysl.slices.as_ptr
 // and so does this module — sysl overloads by type no more than C does.
 
 // A pointer to the first element, or null for an empty slice, which raylib reads as no points.
-private pts(points: []const Vector2) -> *Vector2 = if points.len == 0 then null else as_ptr(points)
+private pts(points: []const Vector2) -> *const Vector2 = if points.len == 0 then null else as_ptr(points)
 
 // ## The texture shapes are drawn with
 

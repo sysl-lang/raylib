@@ -33,7 +33,7 @@ private looks_like_font(data: []const u8) -> bool
     val tag = data[0..<4]
     tag == [0u8, 1, 0, 0] || tag == "true".bytes || tag == "OTTO".bytes || tag == "ttcf".bytes
 
-private codepoints_ptr(codepoints: []const i32) -> *i32 = if codepoints.len == 0 then null else as_ptr(codepoints)
+private codepoints_ptr(codepoints: []const i32) -> *const i32 = if codepoints.len == 0 then null else as_ptr(codepoints)
 
 impl Window
     // ### Loading fonts

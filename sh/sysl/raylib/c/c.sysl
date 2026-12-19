@@ -263,11 +263,11 @@ type TextureCubemap = Texture
 type RenderTexture2D = RenderTexture
 type Camera = Camera3D
 type ModelAnimPose = *Transform
-type TraceLogCallback = *extern(i32, *u8, va_list) -> unit
-type LoadFileDataCallback = *extern(*u8, *i32) -> *u8
-type SaveFileDataCallback = *extern(*u8, *u8, i32) -> bool
-type LoadFileTextCallback = *extern(*u8) -> *u8
-type SaveFileTextCallback = *extern(*u8, *u8) -> bool
+type TraceLogCallback = *extern(i32, *const u8, va_list) -> unit
+type LoadFileDataCallback = *extern(*const u8, *i32) -> *u8
+type SaveFileDataCallback = *extern(*const u8, *const u8, i32) -> bool
+type LoadFileTextCallback = *extern(*const u8) -> *u8
+type SaveFileTextCallback = *extern(*const u8, *const u8) -> bool
 type AudioCallback = *extern(*u8, u32) -> unit
 
 c type
@@ -604,6 +604,7 @@ c const
     RAYLIB_VERSION_MAJOR: i32 = "RAYLIB_VERSION_MAJOR"
     RAYLIB_VERSION_MINOR: i32 = "RAYLIB_VERSION_MINOR"
     RAYLIB_VERSION_PATCH: i32 = "RAYLIB_VERSION_PATCH"
+    RAYLIB_VERSION: string = "RAYLIB_VERSION"
     PI: f32 = "PI"
     DEG2_RAD: f32 = "DEG2RAD"
     RAD2_DEG: f32 = "RAD2DEG"
@@ -1021,7 +1022,7 @@ c const
 @assert(offsetof(AutomationEventList, count) == OFFSETOF_AUTOMATION_EVENT_LIST_COUNT, "AutomationEventList.count moved")
 @assert(offsetof(AutomationEventList, events) == OFFSETOF_AUTOMATION_EVENT_LIST_EVENTS, "AutomationEventList.events moved")
 
-extern InitWindow(width: i32, height: i32, title: *u8)
+extern InitWindow(width: i32, height: i32, title: *const u8)
 extern CloseWindow()
 extern WindowShouldClose() -> bool
 extern IsWindowReady() -> bool
@@ -1041,7 +1042,7 @@ extern MinimizeWindow()
 extern RestoreWindow()
 extern SetWindowIcon(image: Image)
 extern SetWindowIcons(images: *Image, count: i32)
-extern SetWindowTitle(title: *u8)
+extern SetWindowTitle(title: *const u8)
 extern SetWindowPosition(x: i32, y: i32)
 extern SetWindowMonitor(monitor: i32)
 extern SetWindowMinSize(width: i32, height: i32)
@@ -1064,9 +1065,9 @@ extern GetMonitorPhysicalHeight(monitor: i32) -> i32
 extern GetMonitorRefreshRate(monitor: i32) -> i32
 extern GetWindowPosition() -> Vector2
 extern GetWindowScaleDPI() -> Vector2
-extern GetMonitorName(monitor: i32) -> *u8
-extern SetClipboardText(text: *u8)
-extern GetClipboardText() -> *u8
+extern GetMonitorName(monitor: i32) -> *const u8
+extern SetClipboardText(text: *const u8)
+extern GetClipboardText() -> *const u8
 extern GetClipboardImage() -> Image
 extern EnableEventWaiting()
 extern DisableEventWaiting()
@@ -1095,13 +1096,13 @@ extern BeginVrStereoMode(config: VrStereoConfig)
 extern EndVrStereoMode()
 extern LoadVrStereoConfig(device: VrDeviceInfo) -> VrStereoConfig
 extern UnloadVrStereoConfig(config: VrStereoConfig)
-extern LoadShader(vsFileName: *u8, fsFileName: *u8) -> Shader
-extern LoadShaderFromMemory(vsCode: *u8, fsCode: *u8) -> Shader
+extern LoadShader(vsFileName: *const u8, fsFileName: *const u8) -> Shader
+extern LoadShaderFromMemory(vsCode: *const u8, fsCode: *const u8) -> Shader
 extern IsShaderValid(shader: Shader) -> bool
-extern GetShaderLocation(shader: Shader, uniformName: *u8) -> i32
-extern GetShaderLocationAttrib(shader: Shader, attribName: *u8) -> i32
-extern SetShaderValue(shader: Shader, locIndex: i32, value: *u8, uniformType: i32)
-extern SetShaderValueV(shader: Shader, locIndex: i32, value: *u8, uniformType: i32, count: i32)
+extern GetShaderLocation(shader: Shader, uniformName: *const u8) -> i32
+extern GetShaderLocationAttrib(shader: Shader, attribName: *const u8) -> i32
+extern SetShaderValue(shader: Shader, locIndex: i32, value: *const u8, uniformType: i32)
+extern SetShaderValueV(shader: Shader, locIndex: i32, value: *const u8, uniformType: i32, count: i32)
 extern SetShaderValueMatrix(shader: Shader, locIndex: i32, mat: Matrix)
 extern SetShaderValueTexture(shader: Shader, locIndex: i32, texture: Texture2D)
 extern UnloadShader(shader: Shader)
@@ -1124,70 +1125,70 @@ extern SetRandomSeed(seed: u32)
 extern GetRandomValue(min: i32, max: i32) -> i32
 extern LoadRandomSequence(count: u32, min: i32, max: i32) -> *i32
 extern UnloadRandomSequence(sequence: *i32)
-extern TakeScreenshot(fileName: *u8)
+extern TakeScreenshot(fileName: *const u8)
 extern SetConfigFlags(flags: u32)
-extern OpenURL(url: *u8)
+extern OpenURL(url: *const u8)
 extern SetTraceLogLevel(logLevel: i32)
-extern TraceLog(logLevel: i32, text: *u8, ...)
+extern TraceLog(logLevel: i32, text: *const u8, ...)
 extern SetTraceLogCallback(callback: TraceLogCallback)
 extern MemAlloc(size: u32) -> *u8
 extern MemRealloc(ptr: *u8, size: u32) -> *u8
 extern MemFree(ptr: *u8)
-extern LoadFileData(fileName: *u8, dataSize: *i32) -> *u8
+extern LoadFileData(fileName: *const u8, dataSize: *i32) -> *u8
 extern UnloadFileData(data: *u8)
-extern SaveFileData(fileName: *u8, data: *u8, dataSize: i32) -> bool
-extern ExportDataAsCode(data: *u8, dataSize: i32, fileName: *u8) -> bool
-extern LoadFileText(fileName: *u8) -> *u8
+extern SaveFileData(fileName: *const u8, data: *const u8, dataSize: i32) -> bool
+extern ExportDataAsCode(data: *const u8, dataSize: i32, fileName: *const u8) -> bool
+extern LoadFileText(fileName: *const u8) -> *u8
 extern UnloadFileText(text: *u8)
-extern SaveFileText(fileName: *u8, text: *u8) -> bool
+extern SaveFileText(fileName: *const u8, text: *const u8) -> bool
 extern SetLoadFileDataCallback(callback: LoadFileDataCallback)
 extern SetSaveFileDataCallback(callback: SaveFileDataCallback)
 extern SetLoadFileTextCallback(callback: LoadFileTextCallback)
 extern SetSaveFileTextCallback(callback: SaveFileTextCallback)
-extern FileRename(fileName: *u8, fileRename: *u8) -> i32
-extern FileRemove(fileName: *u8) -> i32
-extern FileCopy(srcPath: *u8, dstPath: *u8) -> i32
-extern FileMove(srcPath: *u8, dstPath: *u8) -> i32
-extern FileTextReplace(fileName: *u8, search: *u8, replacement: *u8) -> i32
-extern FileTextFindIndex(fileName: *u8, search: *u8) -> i32
-extern FileExists(fileName: *u8) -> bool
-extern DirectoryExists(dirPath: *u8) -> bool
-extern IsFileExtension(fileName: *u8, ext: *u8) -> bool
-extern IsFileHidden(filePath: *u8) -> bool
-extern GetFileLength(fileName: *u8) -> i32
-extern GetFileModTime(fileName: *u8) -> CLong
-extern GetFileExtension(fileName: *u8) -> *u8
-extern GetFileName(filePath: *u8) -> *u8
-extern GetFileNameWithoutExt(filePath: *u8) -> *u8
-extern GetDirectoryPath(filePath: *u8) -> *u8
-extern GetPrevDirectoryPath(dirPath: *u8) -> *u8
-extern GetWorkingDirectory() -> *u8
-extern GetApplicationDirectory() -> *u8
-extern MakeDirectory(dirPath: *u8) -> i32
-extern ChangeDirectory(dirPath: *u8) -> i32
-extern IsPathFile(path: *u8) -> bool
-extern IsPathDirectory(path: *u8) -> bool
-extern IsPathAbsolute(path: *u8) -> bool
-extern IsFileNameValid(fileName: *u8) -> bool
-extern LoadDirectoryFiles(dirPath: *u8) -> FilePathList
-extern LoadDirectoryFilesEx(basePath: *u8, filter: *u8, scanSubdirs: bool) -> FilePathList
+extern FileRename(fileName: *const u8, fileRename: *const u8) -> i32
+extern FileRemove(fileName: *const u8) -> i32
+extern FileCopy(srcPath: *const u8, dstPath: *const u8) -> i32
+extern FileMove(srcPath: *const u8, dstPath: *const u8) -> i32
+extern FileTextReplace(fileName: *const u8, search: *const u8, replacement: *const u8) -> i32
+extern FileTextFindIndex(fileName: *const u8, search: *const u8) -> i32
+extern FileExists(fileName: *const u8) -> bool
+extern DirectoryExists(dirPath: *const u8) -> bool
+extern IsFileExtension(fileName: *const u8, ext: *const u8) -> bool
+extern IsFileHidden(filePath: *const u8) -> bool
+extern GetFileLength(fileName: *const u8) -> i32
+extern GetFileModTime(fileName: *const u8) -> CLong
+extern GetFileExtension(fileName: *const u8) -> *const u8
+extern GetFileName(filePath: *const u8) -> *const u8
+extern GetFileNameWithoutExt(filePath: *const u8) -> *const u8
+extern GetDirectoryPath(filePath: *const u8) -> *const u8
+extern GetPrevDirectoryPath(dirPath: *const u8) -> *const u8
+extern GetWorkingDirectory() -> *const u8
+extern GetApplicationDirectory() -> *const u8
+extern MakeDirectory(dirPath: *const u8) -> i32
+extern ChangeDirectory(dirPath: *const u8) -> i32
+extern IsPathFile(path: *const u8) -> bool
+extern IsPathDirectory(path: *const u8) -> bool
+extern IsPathAbsolute(path: *const u8) -> bool
+extern IsFileNameValid(fileName: *const u8) -> bool
+extern LoadDirectoryFiles(dirPath: *const u8) -> FilePathList
+extern LoadDirectoryFilesEx(basePath: *const u8, filter: *const u8, scanSubdirs: bool) -> FilePathList
 extern UnloadDirectoryFiles(files: FilePathList)
 extern IsFileDropped() -> bool
 extern LoadDroppedFiles() -> FilePathList
 extern UnloadDroppedFiles(files: FilePathList)
-extern GetDirectoryFileCount(dirPath: *u8) -> u32
-extern GetDirectoryFileCountEx(basePath: *u8, filter: *u8, scanSubdirs: bool) -> u32
-extern CompressData(data: *u8, dataSize: i32, compDataSize: *i32) -> *u8
-extern DecompressData(compData: *u8, compDataSize: i32, dataSize: *i32) -> *u8
-extern EncodeDataBase64(data: *u8, dataSize: i32, outputSize: *i32) -> *u8
-extern DecodeDataBase64(text: *u8, outputSize: *i32) -> *u8
-extern ComputeCRC32(data: *u8, dataSize: i32) -> u32
-extern ComputeMD5(data: *u8, dataSize: i32) -> *u32
-extern ComputeSHA1(data: *u8, dataSize: i32) -> *u32
-extern ComputeSHA256(data: *u8, dataSize: i32) -> *u32
-extern LoadAutomationEventList(fileName: *u8) -> AutomationEventList
+extern GetDirectoryFileCount(dirPath: *const u8) -> u32
+extern GetDirectoryFileCountEx(basePath: *const u8, filter: *const u8, scanSubdirs: bool) -> u32
+extern CompressData(data: *const u8, dataSize: i32, compDataSize: *i32) -> *u8
+extern DecompressData(compData: *const u8, compDataSize: i32, dataSize: *i32) -> *u8
+extern EncodeDataBase64(data: *const u8, dataSize: i32, outputSize: *i32) -> *u8
+extern DecodeDataBase64(text: *const u8, outputSize: *i32) -> *u8
+extern ComputeCRC32(data: *const u8, dataSize: i32) -> u32
+extern ComputeMD5(data: *const u8, dataSize: i32) -> *u32
+extern ComputeSHA1(data: *const u8, dataSize: i32) -> *u32
+extern ComputeSHA256(data: *const u8, dataSize: i32) -> *u32
+extern LoadAutomationEventList(fileName: *const u8) -> AutomationEventList
 extern UnloadAutomationEventList(list: AutomationEventList)
-extern ExportAutomationEventList(list: AutomationEventList, fileName: *u8) -> bool
+extern ExportAutomationEventList(list: AutomationEventList, fileName: *const u8) -> bool
 extern SetAutomationEventList(list: *AutomationEventList)
 extern SetAutomationEventBaseFrame(frame: i32)
 extern StartAutomationEventRecording()
@@ -1200,10 +1201,10 @@ extern IsKeyReleased(key: i32) -> bool
 extern IsKeyUp(key: i32) -> bool
 extern GetKeyPressed() -> i32
 extern GetCharPressed() -> i32
-extern GetKeyName(key: i32) -> *u8
+extern GetKeyName(key: i32) -> *const u8
 extern SetExitKey(key: i32)
 extern IsGamepadAvailable(gamepad: i32) -> bool
-extern GetGamepadName(gamepad: i32) -> *u8
+extern GetGamepadName(gamepad: i32) -> *const u8
 extern IsGamepadButtonPressed(gamepad: i32, button: i32) -> bool
 extern IsGamepadButtonDown(gamepad: i32, button: i32) -> bool
 extern IsGamepadButtonReleased(gamepad: i32, button: i32) -> bool
@@ -1211,7 +1212,7 @@ extern IsGamepadButtonUp(gamepad: i32, button: i32) -> bool
 extern GetGamepadButtonPressed() -> i32
 extern GetGamepadAxisCount(gamepad: i32) -> i32
 extern GetGamepadAxisMovement(gamepad: i32, axis: i32) -> f32
-extern SetGamepadMappings(mappings: *u8) -> i32
+extern SetGamepadMappings(mappings: *const u8) -> i32
 extern SetGamepadVibration(gamepad: i32, leftMotor: f32, rightMotor: f32, duration: f32)
 extern IsMouseButtonPressed(button: i32) -> bool
 extern IsMouseButtonDown(button: i32) -> bool
@@ -1250,15 +1251,15 @@ extern DrawPixelV(position: Vector2, color: Color)
 extern DrawLine(startPosX: i32, startPosY: i32, endPosX: i32, endPosY: i32, color: Color)
 extern DrawLineV(startPos: Vector2, endPos: Vector2, color: Color)
 extern DrawLineEx(startPos: Vector2, endPos: Vector2, thick: f32, color: Color)
-extern DrawLineStrip(points: *Vector2, pointCount: i32, color: Color)
+extern DrawLineStrip(points: *const Vector2, pointCount: i32, color: Color)
 extern DrawLineBezier(startPos: Vector2, endPos: Vector2, thick: f32, color: Color)
 extern DrawLineDashed(startPos: Vector2, endPos: Vector2, dashSize: i32, spaceSize: i32, color: Color)
 extern DrawTriangle(v1: Vector2, v2: Vector2, v3: Vector2, color: Color)
 extern DrawTriangleGradient(v1: Vector2, v2: Vector2, v3: Vector2, c1: Color, c2: Color, c3: Color)
 extern DrawTriangleLines(v1: Vector2, v2: Vector2, v3: Vector2, color: Color)
 extern DrawTriangleLinesEx(v1: Vector2, v2: Vector2, v3: Vector2, thick: f32, color: Color)
-extern DrawTriangleFan(points: *Vector2, pointCount: i32, color: Color)
-extern DrawTriangleStrip(points: *Vector2, pointCount: i32, color: Color)
+extern DrawTriangleFan(points: *const Vector2, pointCount: i32, color: Color)
+extern DrawTriangleStrip(points: *const Vector2, pointCount: i32, color: Color)
 extern DrawRectangle(posX: i32, posY: i32, width: i32, height: i32, color: Color)
 extern DrawRectangleV(position: Vector2, size: Vector2, color: Color)
 extern DrawRectangleRec(rec: Rectangle, color: Color)
@@ -1291,11 +1292,11 @@ extern DrawEllipseLinesEx(center: Vector2, radiusH: f32, radiusV: f32, thick: f3
 extern DrawRing(center: Vector2, innerRadius: f32, outerRadius: f32, startAngle: f32, endAngle: f32, segments: i32, color: Color)
 extern DrawRingLines(center: Vector2, innerRadius: f32, outerRadius: f32, startAngle: f32, endAngle: f32, segments: i32, color: Color)
 extern DrawRingLinesEx(center: Vector2, innerRadius: f32, outerRadius: f32, startAngle: f32, endAngle: f32, segments: i32, thick: f32, color: Color)
-extern DrawSplineLinear(points: *Vector2, pointCount: i32, thick: f32, color: Color)
-extern DrawSplineBasis(points: *Vector2, pointCount: i32, thick: f32, color: Color)
-extern DrawSplineCatmullRom(points: *Vector2, pointCount: i32, thick: f32, color: Color)
-extern DrawSplineBezierQuadratic(points: *Vector2, pointCount: i32, thick: f32, color: Color)
-extern DrawSplineBezierCubic(points: *Vector2, pointCount: i32, thick: f32, color: Color)
+extern DrawSplineLinear(points: *const Vector2, pointCount: i32, thick: f32, color: Color)
+extern DrawSplineBasis(points: *const Vector2, pointCount: i32, thick: f32, color: Color)
+extern DrawSplineCatmullRom(points: *const Vector2, pointCount: i32, thick: f32, color: Color)
+extern DrawSplineBezierQuadratic(points: *const Vector2, pointCount: i32, thick: f32, color: Color)
+extern DrawSplineBezierCubic(points: *const Vector2, pointCount: i32, thick: f32, color: Color)
 extern DrawSplineSegmentLinear(p1: Vector2, p2: Vector2, thick: f32, color: Color)
 extern DrawSplineSegmentBasis(p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, thick: f32, color: Color)
 extern DrawSplineSegmentCatmullRom(p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, thick: f32, color: Color)
@@ -1314,21 +1315,21 @@ extern CheckCollisionPointRec(point: Vector2, rec: Rectangle) -> bool
 extern CheckCollisionPointCircle(point: Vector2, center: Vector2, radius: f32) -> bool
 extern CheckCollisionPointTriangle(point: Vector2, p1: Vector2, p2: Vector2, p3: Vector2) -> bool
 extern CheckCollisionPointLine(point: Vector2, p1: Vector2, p2: Vector2, threshold: i32) -> bool
-extern CheckCollisionPointPoly(point: Vector2, points: *Vector2, pointCount: i32) -> bool
+extern CheckCollisionPointPoly(point: Vector2, points: *const Vector2, pointCount: i32) -> bool
 extern CheckCollisionLines(startPos1: Vector2, endPos1: Vector2, startPos2: Vector2, endPos2: Vector2, collisionPoint: *Vector2) -> bool
 extern GetCollisionRec(rec1: Rectangle, rec2: Rectangle) -> Rectangle
-extern LoadImage(fileName: *u8) -> Image
-extern LoadImageRaw(fileName: *u8, width: i32, height: i32, format: i32, headerSize: i32) -> Image
-extern LoadImageAnim(fileName: *u8, frames: *i32) -> Image
-extern LoadImageAnimFromMemory(fileType: *u8, fileData: *u8, dataSize: i32, frames: *i32) -> Image
-extern LoadImageFromMemory(fileType: *u8, fileData: *u8, dataSize: i32) -> Image
+extern LoadImage(fileName: *const u8) -> Image
+extern LoadImageRaw(fileName: *const u8, width: i32, height: i32, format: i32, headerSize: i32) -> Image
+extern LoadImageAnim(fileName: *const u8, frames: *i32) -> Image
+extern LoadImageAnimFromMemory(fileType: *const u8, fileData: *const u8, dataSize: i32, frames: *i32) -> Image
+extern LoadImageFromMemory(fileType: *const u8, fileData: *const u8, dataSize: i32) -> Image
 extern LoadImageFromTexture(texture: Texture2D) -> Image
 extern LoadImageFromScreen() -> Image
 extern IsImageValid(image: Image) -> bool
 extern UnloadImage(image: Image)
-extern ExportImage(image: Image, fileName: *u8) -> bool
-extern ExportImageToMemory(image: Image, fileType: *u8, fileSize: *i32) -> *u8
-extern ExportImageAsCode(image: Image, fileName: *u8) -> bool
+extern ExportImage(image: Image, fileName: *const u8) -> bool
+extern ExportImageToMemory(image: Image, fileType: *const u8, fileSize: *i32) -> *u8
+extern ExportImageAsCode(image: Image, fileName: *const u8) -> bool
 extern GenImageColor(width: i32, height: i32, color: Color) -> Image
 extern GenImageGradientLinear(width: i32, height: i32, direction: i32, start: Color, end: Color) -> Image
 extern GenImageGradientRadial(width: i32, height: i32, density: f32, inner: Color, outer: Color) -> Image
@@ -1337,12 +1338,12 @@ extern GenImageChecked(width: i32, height: i32, checksX: i32, checksY: i32, col1
 extern GenImageWhiteNoise(width: i32, height: i32, factor: f32) -> Image
 extern GenImagePerlinNoise(width: i32, height: i32, offsetX: i32, offsetY: i32, scale: f32) -> Image
 extern GenImageCellular(width: i32, height: i32, tileSize: i32) -> Image
-extern GenImageText(width: i32, height: i32, text: *u8) -> Image
+extern GenImageText(width: i32, height: i32, text: *const u8) -> Image
 extern ImageCopy(image: Image) -> Image
 extern ImageFromImage(image: Image, rec: Rectangle) -> Image
 extern ImageFromChannel(image: Image, selectedChannel: i32) -> Image
-extern ImageText(text: *u8, fontSize: i32, color: Color) -> Image
-extern ImageTextEx(font: Font, text: *u8, fontSize: f32, spacing: f32, tint: Color) -> Image
+extern ImageText(text: *const u8, fontSize: i32, color: Color) -> Image
+extern ImageTextEx(font: Font, text: *const u8, fontSize: f32, spacing: f32, tint: Color) -> Image
 extern ImageFormat(image: *Image, newFormat: i32)
 extern ImageToPOT(image: *Image, fill: Color)
 extern ImageCrop(image: *Image, crop: Rectangle)
@@ -1351,7 +1352,7 @@ extern ImageAlphaClear(image: *Image, color: Color, threshold: f32)
 extern ImageAlphaMask(image: *Image, alphaMask: Image)
 extern ImageAlphaPremultiply(image: *Image)
 extern ImageBlurGaussian(image: *Image, blurSize: i32)
-extern ImageKernelConvolution(image: *Image, kernel: *f32, kernelSize: i32)
+extern ImageKernelConvolution(image: *Image, kernel: *const f32, kernelSize: i32)
 extern ImageResize(image: *Image, newWidth: i32, newHeight: i32)
 extern ImageResizeNN(image: *Image, newWidth: i32, newHeight: i32)
 extern ImageResizeCanvas(image: *Image, newWidth: i32, newHeight: i32, offsetX: i32, offsetY: i32, fill: Color)
@@ -1380,12 +1381,12 @@ extern ImageDrawPixelV(dst: *Image, position: Vector2, color: Color)
 extern ImageDrawLine(dst: *Image, startPosX: i32, startPosY: i32, endPosX: i32, endPosY: i32, color: Color)
 extern ImageDrawLineV(dst: *Image, start: Vector2, end: Vector2, color: Color)
 extern ImageDrawLineEx(dst: *Image, start: Vector2, end: Vector2, thick: i32, color: Color)
-extern ImageDrawLineStrip(dst: *Image, points: *Vector2, pointCount: i32, color: Color)
+extern ImageDrawLineStrip(dst: *Image, points: *const Vector2, pointCount: i32, color: Color)
 extern ImageDrawTriangle(dst: *Image, v1: Vector2, v2: Vector2, v3: Vector2, color: Color)
 extern ImageDrawTriangleGradient(dst: *Image, v1: Vector2, v2: Vector2, v3: Vector2, c1: Color, c2: Color, c3: Color)
 extern ImageDrawTriangleLines(dst: *Image, v1: Vector2, v2: Vector2, v3: Vector2, color: Color)
-extern ImageDrawTriangleFan(dst: *Image, points: *Vector2, pointCount: i32, color: Color)
-extern ImageDrawTriangleStrip(dst: *Image, points: *Vector2, pointCount: i32, color: Color)
+extern ImageDrawTriangleFan(dst: *Image, points: *const Vector2, pointCount: i32, color: Color)
+extern ImageDrawTriangleStrip(dst: *Image, points: *const Vector2, pointCount: i32, color: Color)
 extern ImageDrawRectangle(dst: *Image, posX: i32, posY: i32, width: i32, height: i32, color: Color)
 extern ImageDrawRectangleV(dst: *Image, position: Vector2, size: Vector2, color: Color)
 extern ImageDrawRectangleRec(dst: *Image, rec: Rectangle, color: Color)
@@ -1402,10 +1403,10 @@ extern ImageDrawImage(dst: *Image, src: Image, posX: i32, posY: i32, tint: Color
 extern ImageDrawImageEx(dst: *Image, src: Image, position: Vector2, rotation: f32, scale: f32, tint: Color)
 extern ImageDrawImageRec(dst: *Image, src: Image, srcRec: Rectangle, position: Vector2, tint: Color)
 extern ImageDrawImagePro(dst: *Image, src: Image, srcRec: Rectangle, dstRec: Rectangle, origin: Vector2, rotation: f32, tint: Color)
-extern ImageDrawText(dst: *Image, text: *u8, posX: i32, posY: i32, fontSize: i32, color: Color)
-extern ImageDrawTextEx(dst: *Image, font: Font, text: *u8, position: Vector2, fontSize: f32, spacing: f32, tint: Color)
-extern ImageDrawTextPro(dst: *Image, font: Font, text: *u8, position: Vector2, origin: Vector2, rotation: f32, fontSize: f32, spacing: f32, tint: Color)
-extern LoadTexture(fileName: *u8) -> Texture2D
+extern ImageDrawText(dst: *Image, text: *const u8, posX: i32, posY: i32, fontSize: i32, color: Color)
+extern ImageDrawTextEx(dst: *Image, font: Font, text: *const u8, position: Vector2, fontSize: f32, spacing: f32, tint: Color)
+extern ImageDrawTextPro(dst: *Image, font: Font, text: *const u8, position: Vector2, origin: Vector2, rotation: f32, fontSize: f32, spacing: f32, tint: Color)
+extern LoadTexture(fileName: *const u8) -> Texture2D
 extern LoadTextureFromImage(image: Image) -> Texture2D
 extern LoadTextureCubemap(image: Image, layout: i32) -> TextureCubemap
 extern LoadRenderTexture(width: i32, height: i32) -> RenderTexture2D
@@ -1414,8 +1415,8 @@ extern IsTextureValid(texture: Texture2D) -> bool
 extern UnloadTexture(texture: Texture2D)
 extern IsRenderTextureValid(target: RenderTexture2D) -> bool
 extern UnloadRenderTexture(target: RenderTexture2D)
-extern UpdateTexture(texture: Texture2D, pixels: *u8)
-extern UpdateTextureRec(texture: Texture2D, rec: Rectangle, pixels: *u8)
+extern UpdateTexture(texture: Texture2D, pixels: *const u8)
+extern UpdateTextureRec(texture: Texture2D, rec: Rectangle, pixels: *const u8)
 extern GenTextureMipmaps(texture: *Texture2D)
 extern SetTextureFilter(texture: Texture2D, filter: i32)
 extern SetTextureWrap(texture: Texture2D, wrap: i32)
@@ -1439,73 +1440,73 @@ extern ColorAlpha(color: Color, alpha: f32) -> Color
 extern ColorAlphaBlend(dst: Color, src: Color, tint: Color) -> Color
 extern ColorLerp(color1: Color, color2: Color, factor: f32) -> Color
 extern GetColor(hexValue: u32) -> Color
-extern GetPixelColor(srcPtr: *u8, format: i32) -> Color
+extern GetPixelColor(srcPtr: *const u8, format: i32) -> Color
 extern SetPixelColor(dstPtr: *u8, color: Color, format: i32)
 extern GetPixelDataSize(width: i32, height: i32, format: i32) -> i32
 extern GetFontDefault() -> Font
-extern LoadFont(fileName: *u8) -> Font
-extern LoadFontEx(fileName: *u8, fontSize: i32, codepoints: *i32, codepointCount: i32) -> Font
+extern LoadFont(fileName: *const u8) -> Font
+extern LoadFontEx(fileName: *const u8, fontSize: i32, codepoints: *const i32, codepointCount: i32) -> Font
 extern LoadFontFromImage(image: Image, key: Color, firstChar: i32) -> Font
-extern LoadFontFromMemory(fileType: *u8, fileData: *u8, dataSize: i32, fontSize: i32, codepoints: *i32, codepointCount: i32) -> Font
+extern LoadFontFromMemory(fileType: *const u8, fileData: *const u8, dataSize: i32, fontSize: i32, codepoints: *const i32, codepointCount: i32) -> Font
 extern IsFontValid(font: Font) -> bool
-extern LoadFontData(fileData: *u8, dataSize: i32, fontSize: i32, codepoints: *i32, codepointCount: i32, `type`: i32, glyphCount: *i32) -> *GlyphInfo
-extern GenImageFontAtlas(glyphs: *GlyphInfo, glyphRecs: **Rectangle, glyphCount: i32, fontSize: i32, padding: i32, packMethod: i32) -> Image
+extern LoadFontData(fileData: *const u8, dataSize: i32, fontSize: i32, codepoints: *const i32, codepointCount: i32, `type`: i32, glyphCount: *i32) -> *GlyphInfo
+extern GenImageFontAtlas(glyphs: *const GlyphInfo, glyphRecs: **Rectangle, glyphCount: i32, fontSize: i32, padding: i32, packMethod: i32) -> Image
 extern UnloadFontData(glyphs: *GlyphInfo, glyphCount: i32)
 extern UnloadFont(font: Font)
-extern ExportFontAsCode(font: Font, fileName: *u8) -> bool
+extern ExportFontAsCode(font: Font, fileName: *const u8) -> bool
 extern DrawFPS(posX: i32, posY: i32)
-extern DrawText(text: *u8, posX: i32, posY: i32, fontSize: i32, color: Color)
-extern DrawTextEx(font: Font, text: *u8, position: Vector2, fontSize: f32, spacing: f32, tint: Color)
-extern DrawTextPro(font: Font, text: *u8, position: Vector2, origin: Vector2, rotation: f32, fontSize: f32, spacing: f32, tint: Color)
+extern DrawText(text: *const u8, posX: i32, posY: i32, fontSize: i32, color: Color)
+extern DrawTextEx(font: Font, text: *const u8, position: Vector2, fontSize: f32, spacing: f32, tint: Color)
+extern DrawTextPro(font: Font, text: *const u8, position: Vector2, origin: Vector2, rotation: f32, fontSize: f32, spacing: f32, tint: Color)
 extern DrawTextCodepoint(font: Font, codepoint: i32, position: Vector2, fontSize: f32, tint: Color)
-extern DrawTextCodepoints(font: Font, codepoints: *i32, codepointCount: i32, position: Vector2, fontSize: f32, spacing: f32, tint: Color)
+extern DrawTextCodepoints(font: Font, codepoints: *const i32, codepointCount: i32, position: Vector2, fontSize: f32, spacing: f32, tint: Color)
 extern SetTextLineSpacing(spacing: i32)
-extern MeasureText(text: *u8, fontSize: i32) -> i32
-extern MeasureTextEx(font: Font, text: *u8, fontSize: f32, spacing: f32) -> Vector2
-extern MeasureTextCodepoints(font: Font, codepoints: *i32, length: i32, fontSize: f32, spacing: f32) -> Vector2
+extern MeasureText(text: *const u8, fontSize: i32) -> i32
+extern MeasureTextEx(font: Font, text: *const u8, fontSize: f32, spacing: f32) -> Vector2
+extern MeasureTextCodepoints(font: Font, codepoints: *const i32, length: i32, fontSize: f32, spacing: f32) -> Vector2
 extern GetGlyphIndex(font: Font, codepoint: i32) -> i32
 extern GetGlyphInfo(font: Font, codepoint: i32) -> GlyphInfo
 extern GetGlyphAtlasRec(font: Font, codepoint: i32) -> Rectangle
-extern LoadUTF8(codepoints: *i32, length: i32) -> *u8
+extern LoadUTF8(codepoints: *const i32, length: i32) -> *u8
 extern UnloadUTF8(text: *u8)
-extern LoadCodepoints(text: *u8, count: *i32) -> *i32
+extern LoadCodepoints(text: *const u8, count: *i32) -> *i32
 extern UnloadCodepoints(codepoints: *i32)
-extern GetCodepointCount(text: *u8) -> i32
-extern GetCodepoint(text: *u8, codepointSize: *i32) -> i32
-extern GetCodepointNext(text: *u8, codepointSize: *i32) -> i32
-extern GetCodepointPrevious(text: *u8, codepointSize: *i32) -> i32
-extern CodepointToUTF8(codepoint: i32, utf8Size: *i32) -> *u8
-extern LoadTextLines(text: *u8, count: *i32) -> **u8
+extern GetCodepointCount(text: *const u8) -> i32
+extern GetCodepoint(text: *const u8, codepointSize: *i32) -> i32
+extern GetCodepointNext(text: *const u8, codepointSize: *i32) -> i32
+extern GetCodepointPrevious(text: *const u8, codepointSize: *i32) -> i32
+extern CodepointToUTF8(codepoint: i32, utf8Size: *i32) -> *const u8
+extern LoadTextLines(text: *const u8, count: *i32) -> **u8
 extern UnloadTextLines(text: **u8, lineCount: i32)
-extern TextCopy(dst: *u8, src: *u8) -> i32
-extern TextIsEqual(text1: *u8, text2: *u8) -> bool
-extern TextLength(text: *u8) -> u32
-extern TextFormat(text: *u8, ...) -> *u8
-extern TextSubtext(text: *u8, position: i32, length: i32) -> *u8
-extern TextRemoveSpaces(text: *u8) -> *u8
-extern GetTextBetween(text: *u8, begin: *u8, end: *u8) -> *u8
-extern TextReplace(text: *u8, search: *u8, replacement: *u8) -> *u8
-extern TextReplaceAlloc(text: *u8, search: *u8, replacement: *u8) -> *u8
-extern TextReplaceBetween(text: *u8, begin: *u8, end: *u8, replacement: *u8) -> *u8
-extern TextReplaceBetweenAlloc(text: *u8, begin: *u8, end: *u8, replacement: *u8) -> *u8
-extern TextInsert(text: *u8, insert: *u8, position: i32) -> *u8
-extern TextInsertAlloc(text: *u8, insert: *u8, position: i32) -> *u8
-extern TextJoin(textList: **u8, count: i32, delimiter: *u8) -> *u8
-extern TextSplit(text: *u8, delimiter: i8, count: *i32) -> **u8
-extern TextAppend(text: *u8, append: *u8, position: *i32)
-extern TextFindIndex(text: *u8, search: *u8) -> i32
-extern TextToUpper(text: *u8) -> *u8
-extern TextToLower(text: *u8) -> *u8
-extern TextToPascal(text: *u8) -> *u8
-extern TextToSnake(text: *u8) -> *u8
-extern TextToCamel(text: *u8) -> *u8
-extern TextToInteger(text: *u8) -> i32
-extern TextToFloat(text: *u8) -> f32
+extern TextCopy(dst: *u8, src: *const u8) -> i32
+extern TextIsEqual(text1: *const u8, text2: *const u8) -> bool
+extern TextLength(text: *const u8) -> u32
+extern TextFormat(text: *const u8, ...) -> *const u8
+extern TextSubtext(text: *const u8, position: i32, length: i32) -> *const u8
+extern TextRemoveSpaces(text: *const u8) -> *const u8
+extern GetTextBetween(text: *const u8, begin: *const u8, end: *const u8) -> *u8
+extern TextReplace(text: *const u8, search: *const u8, replacement: *const u8) -> *u8
+extern TextReplaceAlloc(text: *const u8, search: *const u8, replacement: *const u8) -> *u8
+extern TextReplaceBetween(text: *const u8, begin: *const u8, end: *const u8, replacement: *const u8) -> *u8
+extern TextReplaceBetweenAlloc(text: *const u8, begin: *const u8, end: *const u8, replacement: *const u8) -> *u8
+extern TextInsert(text: *const u8, insert: *const u8, position: i32) -> *u8
+extern TextInsertAlloc(text: *const u8, insert: *const u8, position: i32) -> *u8
+extern TextJoin(textList: **u8, count: i32, delimiter: *const u8) -> *u8
+extern TextSplit(text: *const u8, delimiter: i8, count: *i32) -> **u8
+extern TextAppend(text: *u8, append: *const u8, position: *i32)
+extern TextFindIndex(text: *const u8, search: *const u8) -> i32
+extern TextToUpper(text: *const u8) -> *u8
+extern TextToLower(text: *const u8) -> *u8
+extern TextToPascal(text: *const u8) -> *u8
+extern TextToSnake(text: *const u8) -> *u8
+extern TextToCamel(text: *const u8) -> *u8
+extern TextToInteger(text: *const u8) -> i32
+extern TextToFloat(text: *const u8) -> f32
 extern DrawLine3D(startPos: Vector3, endPos: Vector3, color: Color)
 extern DrawPoint3D(position: Vector3, color: Color)
 extern DrawCircle3D(center: Vector3, radius: f32, rotationAxis: Vector3, rotationAngle: f32, color: Color)
 extern DrawTriangle3D(v1: Vector3, v2: Vector3, v3: Vector3, color: Color)
-extern DrawTriangleStrip3D(points: *Vector3, pointCount: i32, color: Color)
+extern DrawTriangleStrip3D(points: *const Vector3, pointCount: i32, color: Color)
 extern DrawCube(position: Vector3, width: f32, height: f32, length: f32, color: Color)
 extern DrawCubeV(position: Vector3, size: Vector3, color: Color)
 extern DrawCubeWires(position: Vector3, width: f32, height: f32, length: f32, color: Color)
@@ -1522,7 +1523,7 @@ extern DrawCapsuleWires(startPos: Vector3, endPos: Vector3, radius: f32, rings: 
 extern DrawPlane(centerPos: Vector3, size: Vector2, color: Color)
 extern DrawRay(ray: Ray, color: Color)
 extern DrawGrid(slices: i32, spacing: f32)
-extern LoadModel(fileName: *u8) -> Model
+extern LoadModel(fileName: *const u8) -> Model
 extern LoadModelFromMesh(mesh: Mesh) -> Model
 extern IsModelValid(model: Model) -> bool
 extern UnloadModel(model: Model)
@@ -1536,14 +1537,14 @@ extern DrawBillboard(camera: Camera, texture: Texture2D, position: Vector3, scal
 extern DrawBillboardRec(camera: Camera, texture: Texture2D, rec: Rectangle, position: Vector3, size: Vector2, tint: Color)
 extern DrawBillboardPro(camera: Camera, texture: Texture2D, rec: Rectangle, position: Vector3, up: Vector3, size: Vector2, origin: Vector2, rotation: f32, tint: Color)
 extern UploadMesh(mesh: *Mesh, dynamic: bool)
-extern UpdateMeshBuffer(mesh: Mesh, index: i32, data: *u8, dataSize: i32, offset: i32)
+extern UpdateMeshBuffer(mesh: Mesh, index: i32, data: *const u8, dataSize: i32, offset: i32)
 extern UnloadMesh(mesh: Mesh)
 extern DrawMesh(mesh: Mesh, material: Material, transform: Matrix)
-extern DrawMeshInstanced(mesh: Mesh, material: Material, transforms: *Matrix, instances: i32)
+extern DrawMeshInstanced(mesh: Mesh, material: Material, transforms: *const Matrix, instances: i32)
 extern GetMeshBoundingBox(mesh: Mesh) -> BoundingBox
 extern GenMeshTangents(mesh: *Mesh)
-extern ExportMesh(mesh: Mesh, fileName: *u8) -> bool
-extern ExportMeshAsCode(mesh: Mesh, fileName: *u8) -> bool
+extern ExportMesh(mesh: Mesh, fileName: *const u8) -> bool
+extern ExportMeshAsCode(mesh: Mesh, fileName: *const u8) -> bool
 extern GenMeshPoly(sides: i32, radius: f32) -> Mesh
 extern GenMeshPlane(width: f32, length: f32, resX: i32, resZ: i32) -> Mesh
 extern GenMeshCube(width: f32, height: f32, length: f32) -> Mesh
@@ -1555,13 +1556,13 @@ extern GenMeshTorus(radius: f32, size: f32, radSeg: i32, sides: i32) -> Mesh
 extern GenMeshKnot(radius: f32, size: f32, radSeg: i32, sides: i32) -> Mesh
 extern GenMeshHeightmap(heightmap: Image, size: Vector3) -> Mesh
 extern GenMeshCubicmap(cubicmap: Image, cubeSize: Vector3) -> Mesh
-extern LoadMaterials(fileName: *u8, materialCount: *i32) -> *Material
+extern LoadMaterials(fileName: *const u8, materialCount: *i32) -> *Material
 extern LoadMaterialDefault() -> Material
 extern IsMaterialValid(material: Material) -> bool
 extern UnloadMaterial(material: Material)
 extern SetMaterialTexture(material: *Material, mapType: i32, texture: Texture2D)
 extern SetModelMeshMaterial(model: *Model, meshId: i32, materialId: i32)
-extern LoadModelAnimations(fileName: *u8, animCount: *i32) -> *ModelAnimation
+extern LoadModelAnimations(fileName: *const u8, animCount: *i32) -> *ModelAnimation
 extern UpdateModelAnimation(model: Model, anim: ModelAnimation, frame: f32)
 extern UpdateModelAnimationEx(model: Model, animA: ModelAnimation, frameA: f32, animB: ModelAnimation, frameB: f32, blend: f32)
 extern UnloadModelAnimations(animations: *ModelAnimation, animCount: i32)
@@ -1579,19 +1580,19 @@ extern CloseAudioDevice()
 extern IsAudioDeviceReady() -> bool
 extern SetMasterVolume(volume: f32)
 extern GetMasterVolume() -> f32
-extern LoadWave(fileName: *u8) -> Wave
-extern LoadWaveFromMemory(fileType: *u8, fileData: *u8, dataSize: i32) -> Wave
+extern LoadWave(fileName: *const u8) -> Wave
+extern LoadWaveFromMemory(fileType: *const u8, fileData: *const u8, dataSize: i32) -> Wave
 extern IsWaveValid(wave: Wave) -> bool
-extern LoadSound(fileName: *u8) -> Sound
+extern LoadSound(fileName: *const u8) -> Sound
 extern LoadSoundFromWave(wave: Wave) -> Sound
 extern LoadSoundAlias(source: Sound) -> Sound
 extern IsSoundValid(sound: Sound) -> bool
-extern UpdateSound(sound: Sound, data: *u8, frameCount: i32)
+extern UpdateSound(sound: Sound, data: *const u8, frameCount: i32)
 extern UnloadWave(wave: Wave)
 extern UnloadSound(sound: Sound)
 extern UnloadSoundAlias(alias: Sound)
-extern ExportWave(wave: Wave, fileName: *u8) -> bool
-extern ExportWaveAsCode(wave: Wave, fileName: *u8) -> bool
+extern ExportWave(wave: Wave, fileName: *const u8) -> bool
+extern ExportWaveAsCode(wave: Wave, fileName: *const u8) -> bool
 extern PlaySound(sound: Sound)
 extern StopSound(sound: Sound)
 extern PauseSound(sound: Sound)
@@ -1605,8 +1606,8 @@ extern WaveCrop(wave: *Wave, initFrame: i32, finalFrame: i32)
 extern WaveFormat(wave: *Wave, sampleRate: i32, sampleSize: i32, channels: i32)
 extern LoadWaveSamples(wave: Wave) -> *f32
 extern UnloadWaveSamples(samples: *f32)
-extern LoadMusicStream(fileName: *u8) -> Music
-extern LoadMusicStreamFromMemory(fileType: *u8, data: *u8, dataSize: i32) -> Music
+extern LoadMusicStream(fileName: *const u8) -> Music
+extern LoadMusicStreamFromMemory(fileType: *const u8, data: *const u8, dataSize: i32) -> Music
 extern IsMusicValid(music: Music) -> bool
 extern UnloadMusicStream(music: Music)
 extern PlayMusicStream(music: Music)
@@ -1624,7 +1625,7 @@ extern GetMusicTimePlayed(music: Music) -> f32
 extern LoadAudioStream(sampleRate: u32, sampleSize: u32, channels: u32) -> AudioStream
 extern IsAudioStreamValid(stream: AudioStream) -> bool
 extern UnloadAudioStream(stream: AudioStream)
-extern UpdateAudioStream(stream: AudioStream, data: *u8, frameCount: i32)
+extern UpdateAudioStream(stream: AudioStream, data: *const u8, frameCount: i32)
 extern IsAudioStreamProcessed(stream: AudioStream) -> bool
 extern PlayAudioStream(stream: AudioStream)
 extern PauseAudioStream(stream: AudioStream)
@@ -1644,33 +1645,32 @@ extern DetachAudioMixedProcessor(processor: AudioCallback)
 // Not generated:
 //
 // - TraceLogCallback: the typedef is '__builtin_va_list', which no header read here declares
-// - RAYLIB_VERSION: a string, and a 'c const' measures numbers only
-// - LIGHTGRAY: a 'Color', not a number
-// - GRAY: a 'Color', not a number
-// - DARKGRAY: a 'Color', not a number
-// - YELLOW: a 'Color', not a number
-// - GOLD: a 'Color', not a number
-// - ORANGE: a 'Color', not a number
-// - PINK: a 'Color', not a number
-// - RED: a 'Color', not a number
-// - MAROON: a 'Color', not a number
-// - GREEN: a 'Color', not a number
-// - LIME: a 'Color', not a number
-// - DARKGREEN: a 'Color', not a number
-// - SKYBLUE: a 'Color', not a number
-// - BLUE: a 'Color', not a number
-// - DARKBLUE: a 'Color', not a number
-// - PURPLE: a 'Color', not a number
-// - VIOLET: a 'Color', not a number
-// - DARKPURPLE: a 'Color', not a number
-// - BEIGE: a 'Color', not a number
-// - BROWN: a 'Color', not a number
-// - DARKBROWN: a 'Color', not a number
-// - WHITE: a 'Color', not a number
-// - BLACK: a 'Color', not a number
-// - BLANK: a 'Color', not a number
-// - MAGENTA: a 'Color', not a number
-// - RAYWHITE: a 'Color', not a number
+// - LIGHTGRAY: a 'Color', not a char string or a number
+// - GRAY: a 'Color', not a char string or a number
+// - DARKGRAY: a 'Color', not a char string or a number
+// - YELLOW: a 'Color', not a char string or a number
+// - GOLD: a 'Color', not a char string or a number
+// - ORANGE: a 'Color', not a char string or a number
+// - PINK: a 'Color', not a char string or a number
+// - RED: a 'Color', not a char string or a number
+// - MAROON: a 'Color', not a char string or a number
+// - GREEN: a 'Color', not a char string or a number
+// - LIME: a 'Color', not a char string or a number
+// - DARKGREEN: a 'Color', not a char string or a number
+// - SKYBLUE: a 'Color', not a char string or a number
+// - BLUE: a 'Color', not a char string or a number
+// - DARKBLUE: a 'Color', not a char string or a number
+// - PURPLE: a 'Color', not a char string or a number
+// - VIOLET: a 'Color', not a char string or a number
+// - DARKPURPLE: a 'Color', not a char string or a number
+// - BEIGE: a 'Color', not a char string or a number
+// - BROWN: a 'Color', not a char string or a number
+// - DARKBROWN: a 'Color', not a char string or a number
+// - WHITE: a 'Color', not a char string or a number
+// - BLACK: a 'Color', not a char string or a number
+// - BLANK: a 'Color', not a char string or a number
+// - MAGENTA: a 'Color', not a char string or a number
+// - RAYWHITE: a 'Color', not a char string or a number
 // - RL_MALLOC: a function-like macro whose parameters ('sz') no function it calls gives a type
 // - RL_CALLOC: a function-like macro whose parameters ('n', 'sz') no function it calls gives a type
 // - RL_REALLOC: a function-like macro whose parameters ('ptr', 'sz') no function it calls gives a type

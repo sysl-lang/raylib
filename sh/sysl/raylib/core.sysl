@@ -14,7 +14,7 @@ import sysl.buf.{Buf, buf}
 // unloaded from a context that is gone.
 
 // A C string's text, or `""` for a null one.
-private[raylib] text_of(p: *u8) -> string = if p == null then "" else from_cstring(p).unwrap_or("")
+private[raylib] text_of(p: *const u8) -> string = if p == null then "" else from_cstring(p).unwrap_or("")
 
 // ## The window
 
