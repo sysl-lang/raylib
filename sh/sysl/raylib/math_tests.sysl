@@ -69,14 +69,25 @@ compound_assignment_uses_the_operators()
 // A scalar that arrives typed, as a frame time does.
 private frame_scale() -> f32 = 2
 
-// **A bare literal on the right of `*` or `/` is refused by sysl 0.11.5 when the type also has the
-// vector-by-vector operator**: `v * 2` reports "needs 'Mul[int]' — it implements 'Mul' and
-// 'Mul[f32]'", while `v.mul(2)` picks `Mul[f32]` and the reference (expressions, "The right-hand
-// operand selects the implementation as an argument selects an overload") says the operator settles
-// a literal exactly as the method call does. A compiler bug, reported. An ignored test cannot hold
-// the cells, since the refusal is at compile time; they are `Vector2(1, 2) * 2`, `* 2.5`,
-// `Vector3(2, 4, 6) / 2`, `Vector4 * 3`, `matrix_identity() * 2` and `p *= 2`, and they belong here
-// as a test once the compiler takes them.
+// A bare literal beside a vector picks the vector-by-scalar operator, as an argument picks an
+// overload, whether it is an integer or a float literal.
+@test
+literal_scalars_scale_vectors()
+    assert_eq(Vector2(1, 2) * 2, Vector2(2, 4), "Vector2 * int")
+    assert_eq(Vector2(1, 2) * 2.0, Vector2(2, 4), "Vector2 * float")
+    assert_eq(Vector2(2, 4) / 2, Vector2(1, 2), "Vector2 / int")
+    assert_eq(2.0 * Vector2(1, 2), Vector2(2, 4), "float * Vector2")
+    assert_eq(Vector3(1, 2, 3) * 2, Vector3(2, 4, 6), "Vector3 * int")
+    assert_eq(Vector3(1, 2, 3) * 2.0, Vector3(2, 4, 6), "Vector3 * float")
+    assert_eq(Vector3(2, 4, 6) / 2, Vector3(1, 2, 3), "Vector3 / int")
+    assert_eq(2.0 * Vector3(1, 2, 3), Vector3(2, 4, 6), "float * Vector3")
+    assert_eq(Vector4(1, 2, 3, 4) * 2, Vector4(2, 4, 6, 8), "Vector4 * int")
+    assert_eq(Vector4(1, 2, 3, 4) * 2.0, Vector4(2, 4, 6, 8), "Vector4 * float")
+    assert_eq(Vector4(2, 4, 6, 8) / 2, Vector4(1, 2, 3, 4), "Vector4 / int")
+    assert_eq(2.0 * Vector4(1, 2, 3, 4), Vector4(2, 4, 6, 8), "float * Vector4")
+    var p = Vector2(1, 2)
+    p *= 2
+    assert_eq(p, Vector2(2, 4), "*= int")
 
 @test
 equality_is_exact_and_approx_eq_is_raymaths()

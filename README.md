@@ -104,14 +104,8 @@ such as normalizing a zero vector or inverting a degenerate matrix behave exactl
 `Quaternion` is `Vector4`, as in raylib. So `*` on a quaternion is the componentwise product, and
 the quaternion product is `q.quat_multiply(r)`.
 
-**A limit of sysl 0.11.5: a literal scalar on the right of `*` or `/` does not compile yet.**
-
-- `v * 2` and `v * 2.0` are both refused, because the type has both a vector-by-vector and a
-  vector-by-scalar operator.
-- A typed `f32` works: `v * frame_time()`, or `v * k` with `val k = 2.0f32`.
-- So does `v.scale(2)`.
-
-A compiler fix is in progress.
+A literal scalar scales a vector either way round: `v * 2`, `v * 2.0`, `v / 2`, `2.0 * v`, and
+`v *= 2`. So do a typed `f32` (`v * frame_time()`) and `v.scale(2)`.
 
 ## What the pleasant layer leaves out, and why
 
